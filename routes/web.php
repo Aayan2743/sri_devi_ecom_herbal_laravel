@@ -1,0 +1,190 @@
+<?php
+
+use App\Http\Controllers\Admin\AttributeController;
+use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\BrandController;
+use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\ProductImageController;
+use App\Http\Controllers\Admin\ProductVariantController;
+use App\Http\Controllers\CartController;
+use App\Http\Controllers\Frontend\CustomerAuthController;
+use App\Http\Controllers\Frontend\HomeController;
+use App\Http\Controllers\Frontend\ProductControllers;
+
+Route::get('/', [HomeController::class, 'index'])
+    ->name('home');
+
+Route::get('/categories', [CategoryController::class, 'all_categories'])
+    ->name('categories.index');
+Route::get('/category/{slug}', [CategoryController::class, 'show'])
+    ->name('category.show');
+
+Route::get('/product/{slug}', [ProductControllers::class, 'show'])
+    ->name('product.show');
+
+Route::get('/our-story', function () {
+    return view('frontend.our-story');
+})->name('our-story');
+
+Route::get('/bath-powder-story', function () {
+    return view('frontend.bath-powder');
+})->name('bath-powder.story');
+
+Route::get('/contact-us', function () {
+    return view('frontend.contact');
+})->name('contact');
+
+Route::post('/contact-us', [App\Http\Controllers\ContactController::class, 'store'])
+    ->name('contact.store');
+
+Route::get('/demo-product', function () {
+    return view('frontend.products.show');
+})->name('demo.product');
+
+Route::post('/cart/add', [CartController::class, 'add'])->name('cart.add');
+Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+Route::patch('/cart/update', [CartController::class, 'update'])->name('cart.update');
+Route::patch('/cart/update/{key}', [CartController::class, 'update'])
+    ->name('cart.update');
+Route::delete('/cart/remove/{key}', [CartController::class, 'remove'])->name('cart.remove');
+
+Route::middleware('guest:customer')->group(function () {
+
+    // Registration
+    Route::get('/register', [CustomerAuthController::class, 'showRegister'])
+        ->name('customer.register');
+
+    Route::post('/register', [CustomerAuthController::class, 'register'])
+        ->name('customer.register.submit');
+
+    // Login
+    Route::get('/login', [CustomerAuthController::class, 'showLogin'])
+        ->name('customer.login');
+
+    Route::post('/login', [CustomerAuthController::class, 'login'])
+        ->name('customer.login.submit');
+
+});
+
+// Customer Logout
+Route::post('/logout', [CustomerAuthController::class, 'logout'])
+    ->middleware('auth:customer')
+    ->name('customer.logout');
+
+Route::prefix('admin')->name('admin.')->group(function () {
+
+    // Admin login
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+
+    // Protected admin pages
+    Route::middleware('admin')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    });
+
+    Route::resource('categories', CategoryController::class)->except(['show']);
+    Route::post('/categories/bulk-upload', [CategoryController::class, 'bulkUpload'])
+        ->name('categories.bulk-upload');
+
+    Route::get('/products', function () {
+        return 'Products module coming soon';
+    })->name('products.index');
+
+    // Attribute Management
+    Route::resource('attributes', AttributeController::class)
+        ->except(['show']);
+
+    Route::post(
+        'attributes/{attribute}/values',
+        [AttributeController::class, 'storeValue']
+    )->name('attributes.values.store');
+
+    Route::put(
+        'attributes/{attribute}/values/{value}',
+        [AttributeController::class, 'updateValue']
+    )->name('attributes.values.update');
+
+    Route::delete(
+        'attributes/{attribute}/values/{value}',
+        [AttributeController::class, 'destroyValue']
+    )->name('attributes.values.destroy');
+
+    //Brand
+
+    Route::resource('brands', BrandController::class)
+        ->except(['show']);
+
+    Route::resource('products', ProductController::class)
+        ->except(['show']);
+
+    // Product Variations
+    Route::get(
+        'product-variants',
+        [ProductVariantController::class, 'index']
+    )->name('product-variants.index');
+
+    Route::get(
+        'products/{product}/variants',
+        [ProductVariantController::class, 'manage']
+    )->name('products.variants.manage');
+
+    Route::post(
+        'products/{product}/variants',
+        [ProductVariantController::class, 'store']
+    )->name('products.variants.store');
+
+    Route::put(
+        'products/{product}/variants/{variant}',
+        [ProductVariantController::class, 'update']
+    )->name('products.variants.update');
+
+    Route::delete(
+        'products/{product}/variants/{variant}',
+        [ProductVariantController::class, 'destroy']
+    )->name('products.variants.destroy');
+
+    Route::get('product-images', [ProductImageController::class, 'index'])
+        ->name('product-images.index');
+
+    Route::get('products/{product}/images', [ProductImageController::class, 'manage'])
+        ->name('products.images.manage');
+
+    Route::post('products/{product}/images', [ProductImageController::class, 'store'])
+        ->name('products.images.store');
+
+    Route::put('products/{product}/images/{image}', [ProductImageController::class, 'update'])
+        ->name('products.images.update');
+
+    Route::patch('products/{product}/images/{image}/primary', [ProductImageController::class, 'setPrimary'])
+        ->name('products.images.primary');
+
+    Route::delete('products/{product}/images/{image}', [ProductImageController::class, 'destroy'])
+        ->name('products.images.destroy');
+
+    Route::resource('banners', \App\Http\Controllers\Admin\BannerController::class)
+        ->except(['show']);
+
+    Route::patch('banners/{banner}/toggle-status',
+        [\App\Http\Controllers\Admin\BannerController::class, 'toggleStatus']
+    )->name('banners.toggle-status');
+
+    Route::resource('pages', \App\Http\Controllers\Admin\PageController::class)
+        ->except(['show']);
+
+    Route::patch('pages/{page}/toggle-status',
+        [\App\Http\Controllers\Admin\PageController::class, 'toggleStatus']
+    )->name('pages.toggle-status');
+
+    Route::resource('blog-categories', \App\Http\Controllers\Admin\BlogCategoryController::class)
+        ->except(['show']);
+
+    Route::patch('blog-categories/{blogCategory}/toggle-status',
+        [\App\Http\Controllers\Admin\BlogCategoryController::class, 'toggleStatus']
+    )->name('blog-categories.toggle-status');
+
+});
+
+//Category
