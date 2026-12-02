@@ -135,6 +135,13 @@
     </span>
 </div>
 
+<div class="mt-6">
+    <a href="{{ route('checkout.index') }}"
+       class="block w-full text-center bg-[#24583B] hover:bg-[#1B432C] text-white font-semibold py-3 rounded-lg transition">
+        Proceed to Checkout
+    </a>
+</div>
+
             </div>
 
         </div>

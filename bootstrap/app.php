@@ -15,7 +15,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => AdminMiddleware::class,
         ]);
+
+        $middleware->validateCsrfTokens(except: [
+            'payu/response',
+        ]);
+
+        $middleware->redirectGuestsTo(
+            fn() => route('customer.login')
+        );
+
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+
     })->create();

@@ -9,9 +9,16 @@ use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\ProductVariantController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\Frontend\AddressController;
+use App\Http\Controllers\Frontend\CheckoutController;
 use App\Http\Controllers\Frontend\CustomerAuthController;
+use App\Http\Controllers\Frontend\CustomerProfileController;
 use App\Http\Controllers\Frontend\HomeController;
+use App\Http\Controllers\Frontend\OrderConfirmationController;
+use App\Http\Controllers\Frontend\OrderController;
+use App\Http\Controllers\Frontend\PayUController;
 use App\Http\Controllers\Frontend\ProductControllers;
+use App\Http\Controllers\Frontend\RazorpayController;
 
 Route::get('/', [HomeController::class, 'index'])
     ->name('home');
@@ -67,6 +74,64 @@ Route::middleware('guest:customer')->group(function () {
         ->name('customer.login.submit');
 
 });
+
+Route::middleware('auth:customer')->group(function () {
+
+    Route::get('/my-account', [CustomerProfileController::class, 'index'])
+        ->name('customer.profile');
+    Route::get('/checkout', [CheckoutController::class, 'index'])
+        ->name('checkout.index');
+
+    Route::post('/checkout/place-order', [OrderController::class, 'store'])
+        ->name('checkout.place-order');
+    Route::get('/my-account/orders/{orderNumber}', [OrderConfirmationController::class, 'show'])
+        ->name('customer.orders.confirmation');
+
+    Route::post('/razorpay/create/{orderNumber}', [
+        RazorpayController::class,
+        'createOrder',
+    ])->name('razorpay.create');
+
+    // Verify Razorpay payment
+    Route::post('/razorpay/verify', [
+        RazorpayController::class,
+        'verifyPayment',
+    ])->name('razorpay.verify');
+
+    Route::get('/razorpay/pay/{orderNumber}', [
+        RazorpayController::class,
+        'showPaymentPage',
+    ])->name('razorpay.pay');
+
+    Route::get('/payu/pay/{orderNumber}', [PayUController::class, 'pay'])
+        ->name('payu.pay');
+
+});
+
+Route::middleware('auth:customer')->prefix('my-account')->name('customer.')->group(function () {
+
+    Route::get('/addresses', [AddressController::class, 'index'])
+        ->name('addresses.index');
+
+    Route::post('/addresses', [AddressController::class, 'store'])
+        ->name('addresses.store');
+
+    Route::put('/addresses/{id}', [AddressController::class, 'update'])
+        ->name('addresses.update');
+
+    Route::delete('/addresses/{id}', [AddressController::class, 'destroy'])
+        ->name('addresses.destroy');
+
+    Route::patch('/addresses/{id}/default', [AddressController::class, 'setDefault'])
+        ->name('addresses.default');
+
+});
+
+Route::post('/payu/response', [PayUController::class, 'response'])
+    ->name('payu.response');
+
+Route::get('/payu/result/{orderNumber}', [PayUController::class, 'result'])
+    ->name('payu.result');
 
 // Customer Logout
 Route::post('/logout', [CustomerAuthController::class, 'logout'])
