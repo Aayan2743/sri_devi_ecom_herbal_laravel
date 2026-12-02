@@ -16,6 +16,12 @@ class PayUController extends Controller
 
         $customer = Auth::guard('customer')->user();
 
+        \Log::info('PAYU BEFORE REDIRECT', [
+            'session_id'    => session()->getId(),
+            'customer_id'   => Auth::guard('customer')->id(),
+            'authenticated' => Auth::guard('customer')->check(),
+        ]);
+
         $order = Order::query()
             ->where('order_number', $orderNumber)
             ->where('customer_id', $customer->id)
@@ -67,6 +73,13 @@ class PayUController extends Controller
     {
         $response = $request->all();
 
+        \Log::info('PAYU CALLBACK SESSION', [
+            'session_id'              => session()->getId(),
+            'customer_id'             => Auth::guard('customer')->id(),
+            'authenticated'           => Auth::guard('customer')->check(),
+            'session_cookie_received' => $request->hasCookie(config('session.cookie')),
+        ]);
+
         // dd($response);
         // Verify PayU response hash.
         if (! $payUService->verifyResponseHash($response)) {
@@ -116,8 +129,9 @@ class PayUController extends Controller
 
         // Already processed successfully: do not process twice.
         if ($payment->status === 'success') {
+
             return redirect()->route(
-                //'customer.orders.confirmation',
+                // 'customer.orders.confirmation',
                 'payu.result',
                 $order->order_number
             );
@@ -167,11 +181,22 @@ class PayUController extends Controller
             }
         });
 
+        $payment->refresh();
+        $order->refresh();
+
+        // dd([
+        //     'payment_id'                       => $payment->id,
+        //     'payment_status_after_transaction' => $payment->status,
+        //     'order_payment_status'             => $order->payment_status,
+        //     'order_status'                     => $order->order_status,
+        // ]);
+
         if ($isSuccessful) {
             session()->forget('cart');
 
             return redirect()->route(
-                'customer.orders.confirmation',
+                // 'customer.orders.confirmation',
+                'payu.result',
                 $order->order_number
             )->with('success', 'Payment completed successfully.');
         }
@@ -182,6 +207,12 @@ class PayUController extends Controller
 
     public function result(string $orderNumber)
     {
+        \Log::info('PAYU RESULT SESSION', [
+            'session_id'    => session()->getId(),
+            'customer_id'   => Auth::guard('customer')->id(),
+            'authenticated' => Auth::guard('customer')->check(),
+        ]);
+
         $order = Order::query()
             ->where('order_number', $orderNumber)
             ->where('payment_method', 'payu')

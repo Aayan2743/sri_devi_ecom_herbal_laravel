@@ -11,7 +11,9 @@ use App\Http\Controllers\Admin\ProductVariantController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\Frontend\AddressController;
 use App\Http\Controllers\Frontend\CheckoutController;
+use App\Http\Controllers\Frontend\CustomerAccountController;
 use App\Http\Controllers\Frontend\CustomerAuthController;
+use App\Http\Controllers\Frontend\CustomerOrderController;
 use App\Http\Controllers\Frontend\CustomerProfileController;
 use App\Http\Controllers\Frontend\HomeController;
 use App\Http\Controllers\Frontend\OrderConfirmationController;
@@ -124,6 +126,26 @@ Route::middleware('auth:customer')->prefix('my-account')->name('customer.')->gro
 
     Route::patch('/addresses/{id}/default', [AddressController::class, 'setDefault'])
         ->name('addresses.default');
+
+    Route::get('/orders', [
+        CustomerOrderController::class,
+        'index',
+    ])->name('orders.index');
+
+    Route::get('/my-account/details', [
+        CustomerAccountController::class,
+        'edit',
+    ])->name('account.edit');
+
+    Route::put('/my-account/details', [
+        CustomerAccountController::class,
+        'updateProfile',
+    ])->name('account.update');
+
+    Route::put('/my-account/password', [
+        CustomerAccountController::class,
+        'updatePassword',
+    ])->name('account.password.update');
 
 });
 

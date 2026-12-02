@@ -109,10 +109,12 @@ document.addEventListener("DOMContentLoaded", () => {
     // ----------------------------------------
 
     // document.querySelectorAll("[data-image-editor]").forEach((editor) => {
+
     document
         .querySelectorAll(
             '[data-image-editor][data-editor-type="category"], ' +
-                '[data-image-editor][data-editor-type="banner"]',
+                '[data-image-editor][data-editor-type="banner"], ' +
+                '[data-image-editor][data-editor-type="customer"]',
         )
         .forEach((editor) => {
             const input = editor.querySelector("[data-image-input]");
@@ -270,7 +272,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 throw new Error("WebP conversion failed.");
             }
 
-            if (activeMode === "category" || activeMode === "banner") {
+            if (
+                activeMode === "category" ||
+                activeMode === "banner" ||
+                activeMode === "customer"
+            ) {
                 const output = activeEditor.querySelector(
                     "[data-image-output]",
                 );

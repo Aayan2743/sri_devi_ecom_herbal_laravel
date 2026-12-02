@@ -15,6 +15,7 @@ class Customer extends Authenticatable
         'name',
         'email',
         'mobile',
+        'profile_image',
         'password',
         'is_active',
     ];

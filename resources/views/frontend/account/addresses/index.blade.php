@@ -7,17 +7,42 @@
 
 <div class="max-w-6xl mx-auto px-4 py-10">
 
-    <div class="flex flex-wrap justify-between items-center gap-4 mb-8">
-        <div>
-            <h1 class="text-3xl font-bold text-[#23452F]">My Addresses</h1>
-            <p class="text-gray-500 mt-2">Manage your delivery addresses.</p>
+   
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 mb-8">
+
+    {{-- Page Heading --}}
+    <div>
+        <div class="flex items-center gap-2 mb-2">
+            <span class="w-1 h-7 bg-[#24583B] rounded-full"></span>
+            <h1 class="text-2xl sm:text-3xl font-bold text-[#23452F]">
+                My Addresses
+            </h1>
         </div>
 
+        <p class="text-sm text-gray-500 ml-3">
+            Manage your delivery addresses and choose where your orders arrive.
+        </p>
+    </div>
+
+    {{-- Navigation Buttons --}}
+    <div class="flex flex-wrap items-center gap-3">
+
         <a href="{{ route('checkout.index') }}"
-           class="text-[#24583B] font-medium hover:underline">
+           class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#24583B] text-[#24583B] text-sm font-semibold hover:bg-green-50 transition">
+            <i class="fa-solid fa-arrow-left text-xs"></i>
             Back to Checkout
         </a>
+
+        <a href="{{ route('customer.profile') }}"
+           class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#24583B] text-white text-sm font-semibold shadow-sm hover:bg-[#193E29] transition">
+            <i class="fa-solid fa-gauge text-xs"></i>
+            Dashboard
+        </a>
+
     </div>
+
+</div>
+
 
     @if(session('success'))
         <div class="bg-green-100 text-green-800 p-4 rounded-lg mb-6">

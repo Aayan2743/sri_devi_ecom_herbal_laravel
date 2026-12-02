@@ -63,24 +63,34 @@
             <div class="flex items-center gap-5">
                @if(Auth::guard('customer')->check())
 
-    {{-- Logged In: My Account --}}
+    @php
+        $customer = Auth::guard('customer')->user();
+        $profileImage = $customer->profile_image;
+    @endphp
+
+    {{-- Logged In: Customer Profile --}}
     <div class="relative group">
 
         <a href="{{ route('customer.profile') }}"
            aria-label="My Account"
            title="My Account"
-           class="w-10 h-10 flex items-center justify-center rounded-full bg-[#24583B] text-white hover:bg-[#23452F] transition">
+           class="w-10 h-10 flex items-center justify-center rounded-full bg-[#24583B] text-white hover:bg-[#23452F] transition overflow-hidden">
 
-            {{-- User Check Icon --}}
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 class="w-6 h-6"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke="currentColor"
-                 stroke-width="1.8">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                      d="M15 19.5a8.5 8.5 0 10-6 0M8 19.5h8M16 11l2 2 4-4"/>
-            </svg>
+            @if($profileImage && \Illuminate\Support\Facades\Storage::disk('public')->exists($profileImage))
+
+                <img
+                    src="{{ asset('storage/' . $profileImage) }}"
+                    alt="{{ $customer->name }}"
+                    class="w-full h-full object-cover"
+                >
+
+            @else
+
+                <span class="text-lg font-bold">
+                    {{ strtoupper(substr($customer->name, 0, 1)) }}
+                </span>
+
+            @endif
 
         </a>
 
@@ -107,23 +117,26 @@
 @else
 
     {{-- Logged Out: Login / Register --}}
-    <a href="{{ route('customer.login') }}"
-       aria-label="Login"
-       title="Login / Register"
-       class="w-10 h-10 flex items-center justify-center rounded-full border border-[#24583B] text-[#24583B] hover:bg-[#24583B] hover:text-white transition">
+  <a href="{{ route('customer.login') }}"
+   aria-label="Login"
+   title="Login / Register"
+   class="w-10 h-10 flex items-center justify-center rounded-full border border-[#24583B] text-[#24583B] hover:bg-[#24583B] hover:text-white transition">
 
-        {{-- User Plus Icon --}}
-        <svg xmlns="http://www.w3.org/2000/svg"
-             class="w-6 h-6"
-             fill="none"
-             viewBox="0 0 24 24"
-             stroke="currentColor"
-             stroke-width="1.8">
-            <path stroke-linecap="round" stroke-linejoin="round"
-                  d="M15 19.5a8.5 8.5 0 10-6 0M8 19.5h8M19 8v6m-3-3h6"/>
-        </svg>
+   <svg xmlns="http://www.w3.org/2000/svg"
+     class="w-6 h-6"
+     viewBox="0 0 24 24"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="1.8"
+     stroke-linecap="round"
+     stroke-linejoin="round">
 
-    </a>
+    <circle cx="12" cy="8" r="4"/>
+    <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
+
+</svg>
+
+</a>
 
 @endif
 

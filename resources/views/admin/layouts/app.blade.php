@@ -240,10 +240,21 @@
                     <p class="text-xs text-gray-500">Administrator</p>
                 </div>
 
-                <div class="h-9 w-9 rounded-full bg-green-700 text-white flex items-center justify-center font-bold">
-                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
-                </div>
+             @php
+    $admin = auth()->user();
+@endphp
 
+@if($admin->profile_image && file_exists(public_path('storage/' . $admin->profile_image)))
+    <img
+        src="{{ asset('storage/' . $admin->profile_image) }}"
+        alt="{{ $admin->name }}"
+        class="h-9 w-9 rounded-full object-cover border border-gray-200"
+    >
+@else
+    <div class="h-9 w-9 rounded-full bg-green-700 text-white flex items-center justify-center font-bold">
+        {{ strtoupper(substr($admin->name, 0, 1)) }}
+    </div>
+@endif
                 <form method="POST" action="{{ route('admin.logout') }}">
                     @csrf
                     <button type="submit"
