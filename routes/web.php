@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CouponController;
+use App\Http\Controllers\Admin\CouponUsageController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
@@ -87,6 +88,12 @@ Route::middleware('auth:customer')->group(function () {
         ->name('customer.profile');
     Route::get('/checkout', [CheckoutController::class, 'index'])
         ->name('checkout.index');
+
+    Route::post('/checkout/apply-coupon', [CheckoutController::class, 'applyCoupon'])
+        ->name('checkout.apply-coupon');
+
+    Route::post('/checkout/remove-coupon', [CheckoutController::class, 'removeCoupon'])
+        ->name('checkout.remove-coupon');
 
     Route::post('/checkout/place-order', [OrderController::class, 'store'])
         ->name('checkout.place-order');
@@ -321,6 +328,18 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
     Route::get('/coupons/{coupon}/edit', [CouponController::class, 'edit'])
         ->name('coupons.edit');
+
+    Route::put('/coupons/{coupon}', [CouponController::class, 'update'])
+        ->name('coupons.update');
+
+    Route::patch('/coupons/{coupon}/toggle-status', [CouponController::class, 'toggleStatus'])
+        ->name('coupons.toggle-status');
+
+    Route::delete('/coupons/{coupon}', [CouponController::class, 'destroy'])
+        ->name('coupons.destroy');
+
+    Route::get('/coupon-usages', [CouponUsageController::class, 'index'])
+        ->name('coupon-usages.index');
 
 });
 

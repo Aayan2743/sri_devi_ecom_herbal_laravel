@@ -15,10 +15,17 @@
             </p>
         </div>
 
-        <a href="{{ route('admin.coupons.create') }}"
-           class="rounded-lg bg-green-600 px-5 py-3 text-sm font-semibold text-white hover:bg-green-700">
-            + Create Coupon
-        </a>
+       <div class="flex gap-3">
+    <a href="{{ route('admin.coupon-usages.index') }}"
+       class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+        Usage History
+    </a>
+
+    <a href="{{ route('admin.coupons.create') }}"
+       class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+        + Create Coupon
+    </a>
+</div>
     </div>
 
     {{-- Success Message --}}
@@ -149,14 +156,41 @@
                                     Inactive
                                 </span>
                             @endif
-                        </td>
+                       <td class="px-5 py-4">
+    <div class="flex items-center gap-2">
 
-                        <td class="px-5 py-4">
-                            <a href="{{ route('admin.coupons.edit', $coupon->id) }}"
-                               class="rounded-lg bg-blue-100 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200">
-                                Edit
-                            </a>
-                        </td>
+        <a href="{{ route('admin.coupons.edit', $coupon->id) }}"
+           class="rounded-lg bg-blue-100 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200">
+            Edit
+        </a>
+
+        <form action="{{ route('admin.coupons.toggle-status', $coupon->id) }}"
+              method="POST">
+            @csrf
+            @method('PATCH')
+
+            <button type="submit"
+                    class="px-3 py-2 rounded-lg text-xs font-semibold text-white
+                    {{ $coupon->is_active ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700' }}">
+                {{ $coupon->is_active ? 'Deactivate' : 'Activate' }}
+            </button>
+        </form>
+
+
+        <form action="{{ route('admin.coupons.destroy', $coupon->id) }}"
+      method="POST"
+      onsubmit="return confirm('Are you sure you want to delete this coupon?')">
+    @csrf
+    @method('DELETE')
+
+    <button type="submit"
+            class="px-3 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700">
+        Delete
+    </button>
+</form>
+
+    </div>
+</td>
 
                     </tr>
 

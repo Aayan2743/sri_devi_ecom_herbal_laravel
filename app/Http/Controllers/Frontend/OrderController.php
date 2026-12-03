@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Models\CouponUsage;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -30,8 +31,8 @@ class OrderController extends Controller
             ->where('id', $validated['selected_address_id'])
             ->firstOrFail();
 
-        $cart = session()->get('cart', []);
-
+        $cart          = session()->get('cart', []);
+        $appliedCoupon = session()->get('applied_coupon');
         if (empty($cart)) {
             return redirect()
                 ->route('cart.index')
@@ -42,7 +43,8 @@ class OrderController extends Controller
             $cart,
             $customer,
             $address,
-            $validated
+            $validated,
+            $appliedCoupon
         ) {
             $subtotal   = 0;
             $orderItems = [];
@@ -132,20 +134,97 @@ class OrderController extends Controller
                 'address_id'      => $address->id,
                 'subtotal'        => $subtotal,
                 'shipping_charge' => 0,
-                'discount'        => 0,
+                'discount'        => $discount,
                 'tax_amount'      => 0,
-                'total_amount'    => $subtotal,
+                'total_amount'    => $total,
                 'payment_method'  => $validated['payment_method'],
                 'payment_status'  => 'pending',
                 'order_status'    => 'pending',
             ]);
 
+            // Validate and calculate coupon discount
+            $coupon   = null;
+            $discount = 0;
+
+            if ($appliedCoupon) {
+
+                $coupon = Coupon::where('id', $appliedCoupon['coupon_id'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if (
+                    ! $coupon ||
+                    ! $coupon->is_active ||
+                    ($coupon->starts_at && $coupon->starts_at->isFuture()) ||
+                    ($coupon->expires_at && $coupon->expires_at->isPast())
+                ) {
+                    throw ValidationException::withMessages([
+                        'coupon' => 'This coupon is no longer available.',
+                    ]);
+                }
+
+                if ($subtotal < $coupon->minimum_order_amount) {
+                    throw ValidationException::withMessages([
+                        'coupon' => 'Minimum order amount for this coupon is not reached.',
+                    ]);
+                }
+
+                if (
+                    $coupon->usage_limit !== null &&
+                    $coupon->used_count >= $coupon->usage_limit
+                ) {
+                    throw ValidationException::withMessages([
+                        'coupon' => 'This coupon usage limit has been reached.',
+                    ]);
+                }
+
+                if ($coupon->per_customer_limit !== null) {
+
+                    $customerUsage = $coupon->usages()
+                        ->where('customer_id', $customer->id)
+                        ->count();
+
+                    if ($customerUsage >= $coupon->per_customer_limit) {
+                        throw ValidationException::withMessages([
+                            'coupon' => 'You have reached the usage limit for this coupon.',
+                        ]);
+                    }
+                }
+
+                if ($coupon->discount_type === 'percentage') {
+
+                    $discount = ($subtotal * $coupon->discount_value) / 100;
+
+                    if ($coupon->maximum_discount_amount !== null) {
+                        $discount = min($discount, $coupon->maximum_discount_amount);
+                    }
+
+                } else {
+                    $discount = $coupon->discount_value;
+                }
+
+                $discount = round(min($discount, $subtotal), 2);
+            }
+
+            $total = max($subtotal - $discount, 0);
+
             $order->items()->createMany($orderItems);
+            if ($coupon && $discount > 0) {
+
+                CouponUsage::create([
+                    'coupon_id'       => $coupon->id,
+                    'customer_id'     => $customer->id,
+                    'order_id'        => $order->id,
+                    'discount_amount' => $discount,
+                ]);
+
+                $coupon->increment('used_count');
+            }
 
 // Create payment transaction record
             $order->payments()->create([
                 'payment_gateway' => $validated['payment_method'],
-                'amount'          => $subtotal,
+                'amount'          => $total,
                 'currency'        => 'INR',
                 'status'          => 'pending',
             ]);

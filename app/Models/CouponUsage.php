@@ -11,12 +11,15 @@ class CouponUsage extends Model
         'customer_id',
         'order_id',
         'discount_amount',
+        'released_at',
+        'release_reason',
     ];
 
     protected function casts(): array
     {
         return [
             'discount_amount' => 'decimal:2',
+            'released_at'     => 'datetime',
         ];
     }
 

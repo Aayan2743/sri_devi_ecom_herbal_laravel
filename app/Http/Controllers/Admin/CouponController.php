@@ -94,4 +94,73 @@ class CouponController extends Controller
     {
         return view('admin.coupons.edit', compact('coupon'));
     }
+
+    public function update(Request $request, Coupon $coupon)
+    {
+        $request->merge([
+            'code' => strtoupper(trim($request->code ?? '')),
+        ]);
+
+        $validated = $request->validate([
+            'name'                    => 'required|string|max:255',
+            'code'                    => 'required|string|max:50|unique:coupons,code,' . $coupon->id,
+            'description'             => 'nullable|string',
+            'discount_type'           => 'required|in:percentage,fixed',
+            'discount_value'          => 'required|numeric|min:0.01',
+            'minimum_order_amount'    => 'nullable|numeric|min:0',
+            'maximum_discount_amount' => 'nullable|numeric|min:0.01',
+            'usage_limit'             => 'nullable|integer|min:1',
+            'per_customer_limit'      => 'nullable|integer|min:1',
+            'starts_at'               => 'nullable|date',
+            'expires_at'              => 'nullable|date|after_or_equal:starts_at',
+            'is_active'               => 'nullable|boolean',
+        ]);
+
+        if (
+            $validated['discount_type'] === 'percentage' &&
+            $validated['discount_value'] > 100
+        ) {
+            return back()
+                ->withErrors(['discount_value' => 'Percentage cannot exceed 100.'])
+                ->withInput();
+        }
+
+        if ($validated['discount_type'] === 'fixed') {
+            $validated['maximum_discount_amount'] = null;
+        }
+
+        $validated['is_active'] = $request->boolean('is_active');
+
+        $coupon->update($validated);
+
+        return redirect()
+            ->route('admin.coupons.index')
+            ->with('success', 'Coupon updated successfully.');
+    }
+
+    public function toggleStatus(Coupon $coupon)
+    {
+        $coupon->update([
+            'is_active' => ! $coupon->is_active,
+        ]);
+
+        return redirect()
+            ->route('admin.coupons.index')
+            ->with('success', 'Coupon status updated successfully.');
+    }
+
+    public function destroy(Coupon $coupon)
+    {
+        if ($coupon->usages()->exists()) {
+            return redirect()
+                ->route('admin.coupons.index')
+                ->with('error', 'This coupon has usage history and cannot be deleted.');
+        }
+
+        $coupon->delete();
+
+        return redirect()
+            ->route('admin.coupons.index')
+            ->with('success', 'Coupon deleted successfully.');
+    }
 }

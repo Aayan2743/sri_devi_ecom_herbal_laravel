@@ -2,8 +2,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CouponUsage;
 use App\Models\Order;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
@@ -74,7 +76,7 @@ class OrderController extends Controller
         return view('admin.orders.show', compact('order'));
     }
 
-    public function updateStatus(Request $request, Order $order)
+    public function updateStatus_old(Request $request, Order $order)
     {
         $validated = $request->validate([
             'order_status' => [
@@ -86,6 +88,56 @@ class OrderController extends Controller
         $order->update([
             'order_status' => $validated['order_status'],
         ]);
+
+        return redirect()
+            ->back()
+            ->with('success', 'Order status updated successfully.');
+    }
+
+    public function updateStatus(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'order_status' => [
+                'required',
+                'in:pending,confirmed,processing,shipped,delivered,cancelled',
+            ],
+        ]);
+
+        DB::transaction(function () use ($order, $validated) {
+
+            $lockedOrder = Order::whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Release coupon usage when the order is cancelled.
+            if ($validated['order_status'] === 'cancelled') {
+
+                $couponUsage = CouponUsage::where('order_id', $lockedOrder->id)
+                    ->whereNull('released_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($couponUsage) {
+
+                    $couponUsage->update([
+                        'released_at'    => now(),
+                        'release_reason' => 'Order cancelled by admin',
+                    ]);
+
+                    $coupon = $couponUsage->coupon()
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($coupon && $coupon->used_count > 0) {
+                        $coupon->decrement('used_count');
+                    }
+                }
+            }
+
+            $lockedOrder->update([
+                'order_status' => $validated['order_status'],
+            ]);
+        });
 
         return redirect()
             ->back()

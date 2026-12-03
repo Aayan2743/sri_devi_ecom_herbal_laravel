@@ -201,6 +201,52 @@
                     Order Summary
                 </h2>
 
+                {{-- Coupon Section --}}
+<div class="border rounded-lg p-4 mb-5 bg-white">
+
+    <h3 class="font-semibold text-gray-800 mb-3">
+        Apply Coupon
+    </h3>
+
+    @if($appliedCoupon)
+        <div class="bg-green-50 border border-green-200 rounded-lg p-3">
+            <div class="flex justify-between items-center">
+                <div>
+                    <p class="font-semibold text-green-700">
+                        {{ $appliedCoupon['code'] }}
+                    </p>
+                    <p class="text-sm text-green-600">
+                        You saved ₹{{ number_format($discount, 2) }}
+                    </p>
+                </div>
+
+                <button type="submit"
+                        formmethod="POST"
+                        formaction="{{ route('checkout.remove-coupon') }}"
+                        class="text-red-600 text-sm font-semibold">
+                  
+                    Remove
+                </button>
+            </div>
+        </div>
+    @else
+        <div class="flex gap-2">
+            <input type="text"
+                   name="coupon_code"
+                   placeholder="Enter coupon code"
+                   class="min-w-0 flex-1 border rounded-lg px-3 py-2 uppercase">
+
+            <button type="submit"
+                    formmethod="POST"
+                    formaction="{{ route('checkout.apply-coupon') }}"
+                    class="bg-[#24583B] text-white px-4 py-2 rounded-lg">
+                Apply
+            </button>
+        </div>
+    @endif
+
+</div>
+
                 @foreach($cart as $item)
                     <div class="flex justify-between gap-4 mb-4 text-sm">
                         <div>
@@ -219,10 +265,31 @@
                     </div>
                 @endforeach
 
-                <div class="border-t pt-4 mt-4 flex justify-between font-bold text-lg">
-                    <span>Subtotal</span>
-                    <span>₹{{ number_format($subtotal, 2) }}</span>
-                </div>
+               {{-- Subtotal --}}
+<div class="border-t pt-4 mt-4 flex justify-between font-semibold">
+    <span>Subtotal</span>
+    <span>₹{{ number_format($subtotal, 2) }}</span>
+</div>
+
+{{-- Coupon Discount --}}
+@if($discount > 0)
+    <div class="flex justify-between mt-3 text-green-700 font-semibold">
+        <span>Coupon Discount</span>
+        <span>- ₹{{ number_format($discount, 2) }}</span>
+    </div>
+@endif
+
+{{-- Shipping --}}
+<div class="flex justify-between mt-3 text-gray-600">
+    <span>Shipping</span>
+    <span>₹0.00</span>
+</div>
+
+{{-- Final Total --}}
+<div class="border-t mt-4 pt-4 flex justify-between font-bold text-xl text-[#23452F]">
+    <span>Total Amount</span>
+    <span>₹{{ number_format($total, 2) }}</span>
+</div>
 
                 <p class="text-xs text-gray-500 mt-4">
                     Shipping charges and final payable amount will be calculated before order confirmation.
