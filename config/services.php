@@ -48,4 +48,11 @@ return [
         'payment_url' => env('PAYU_PAYMENT_URL'),
     ],
 
+    'shipmozo' => [
+        'base_url'     => env('SHIPMOZO_BASE_URL'),
+        'public_key'   => env('SHIPMOZO_PUBLIC_KEY'),
+        'private_key'  => env('SHIPMOZO_PRIVATE_KEY'),
+        'warehouse_id' => env('SHIPMOZO_WAREHOUSE_ID'),
+    ],
+
 ];

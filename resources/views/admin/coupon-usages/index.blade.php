@@ -1,3 +1,4 @@
+
 @extends('admin.layouts.app')
 
 @section('content')
@@ -53,6 +54,9 @@
                         <th class="px-5 py-4">Order Number</th>
                         <th class="px-5 py-4">Discount Amount</th>
                         <th class="px-5 py-4">Used Date</th>
+                        <th class="px-5 py-4">Status</th>
+                        <th class="px-5 py-4">Released Date</th>
+                        <th class="px-5 py-4">Release Reason</th>
                     </tr>
                 </thead>
 
@@ -94,10 +98,33 @@
                                 {{ $usage->created_at?->format('d M Y, h:i A') ?? '-' }}
                             </td>
 
+                            {{-- Usage Status --}}
+                            <td class="px-5 py-4">
+                                @if($usage->released_at)
+                                    <span class="px-3 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-700">
+                                        Released
+                                    </span>
+                                @else
+                                    <span class="px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-700">
+                                        Used
+                                    </span>
+                                @endif
+                            </td>
+
+                            {{-- Released Date --}}
+                            <td class="px-5 py-4 text-gray-600">
+                                {{ $usage->released_at?->format('d M Y, h:i A') ?? '-' }}
+                            </td>
+
+                            {{-- Release Reason --}}
+                            <td class="px-5 py-4 text-gray-600">
+                                {{ $usage->release_reason ?? '-' }}
+                            </td>
+
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-5 py-10 text-center text-gray-500">
+                            <td colspan="8" class="px-5 py-10 text-center text-gray-500">
                                 No coupon usage records found.
                             </td>
                         </tr>

@@ -109,6 +109,7 @@ class CheckoutController extends Controller
         if ($coupon->per_customer_limit !== null) {
             $customerUsage = $coupon->usages()
                 ->where('customer_id', $customer->id)
+                ->whereNull('released_at')
                 ->count();
 
             if ($customerUsage >= $coupon->per_customer_limit) {

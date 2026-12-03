@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\Order;
 use App\Models\Product;
@@ -128,21 +129,6 @@ class OrderController extends Controller
                 ];
             }
 
-            $order = Order::create([
-                'order_number'    => 'SDH-' . strtoupper(Str::random(10)),
-                'customer_id'     => $customer->id,
-                'address_id'      => $address->id,
-                'subtotal'        => $subtotal,
-                'shipping_charge' => 0,
-                'discount'        => $discount,
-                'tax_amount'      => 0,
-                'total_amount'    => $total,
-                'payment_method'  => $validated['payment_method'],
-                'payment_status'  => 'pending',
-                'order_status'    => 'pending',
-            ]);
-
-            // Validate and calculate coupon discount
             $coupon   = null;
             $discount = 0;
 
@@ -182,6 +168,7 @@ class OrderController extends Controller
 
                     $customerUsage = $coupon->usages()
                         ->where('customer_id', $customer->id)
+                        ->whereNull('released_at')
                         ->count();
 
                     if ($customerUsage >= $coupon->per_customer_limit) {
@@ -207,6 +194,22 @@ class OrderController extends Controller
             }
 
             $total = max($subtotal - $discount, 0);
+
+            $order = Order::create([
+                'order_number'    => 'SDH-' . strtoupper(Str::random(10)),
+                'customer_id'     => $customer->id,
+                'address_id'      => $address->id,
+                'subtotal'        => $subtotal,
+                'shipping_charge' => 0,
+                'discount'        => $discount,
+                'tax_amount'      => 0,
+                'total_amount'    => $total,
+                'payment_method'  => $validated['payment_method'],
+                'payment_status'  => 'pending',
+                'order_status'    => 'pending',
+            ]);
+
+            // Validate and calculate coupon discount
 
             $order->items()->createMany($orderItems);
             if ($coupon && $discount > 0) {
