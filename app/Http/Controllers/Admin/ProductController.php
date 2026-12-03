@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -100,7 +101,7 @@ class ProductController extends Controller
             'is_active'         => $request->boolean('is_active'),
             'tax_inclusive'     => $request->boolean('tax_inclusive'),
         ]);
-
+        Cache::forget('home_categories_with_products');
         return redirect()
             ->route('admin.products.index')
             ->with('success', 'Product created successfully.');
@@ -146,7 +147,7 @@ class ProductController extends Controller
             'is_active'         => $request->boolean('is_active'),
             'tax_inclusive'     => $request->boolean('tax_inclusive'),
         ]);
-
+        Cache::forget('home_categories_with_products');
         return redirect()
             ->route('admin.products.index')
             ->with('success', 'Product updated successfully.');
@@ -156,6 +157,7 @@ class ProductController extends Controller
     public function destroy(Product $product)
     {
         $product->delete();
+        Cache::forget('home_categories_with_products');
 
         return redirect()
             ->route('admin.products.index')

@@ -108,12 +108,24 @@
                 </button>
 
                 <div id="sales" class="submenu hidden pl-9 space-y-1">
-                    <a href="#" class="submenu-link">Orders</a>
+                   <a href="{{ route('admin.orders.index') }}"
+   class="submenu-link {{ request()->routeIs('admin.orders.*') ? 'active' : '' }}">
+    Orders
+</a>
                     <a href="#" class="submenu-link">Order Items</a>
                     <a href="#" class="submenu-link">Payments</a>
                     <a href="#" class="submenu-link">Refunds</a>
-                    <a href="#" class="submenu-link">Shipping</a>
-                    <a href="#" class="submenu-link">Coupons</a>
+                    <a href="{{ route('admin.shipments.index') }}"
+                       class="submenu-link {{ request()->routeIs('admin.shipments.*') ? 'active' : '' }}">
+                        Shipping
+                    </a>
+
+                    
+             
+                    <a href="{{ route('admin.coupons.index') }}"
+                       class="submenu-link {{ request()->routeIs('admin.coupons.*') ? 'active' : '' }}">
+                        Coupons
+                    </a>
                 </div>
             </div>
 

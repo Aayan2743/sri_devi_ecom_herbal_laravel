@@ -4,7 +4,7 @@
     <div class="flex items-center justify-between mb-8">
         <div>
             <span class="text-xs uppercase tracking-widest text-[#A17B3F] font-semibold">
-                Explore Our Collection
+                Explore Our Collection 
             </span>
 
             <h2 class="text-2xl md:text-3xl font-bold text-[#23452F] mt-2">

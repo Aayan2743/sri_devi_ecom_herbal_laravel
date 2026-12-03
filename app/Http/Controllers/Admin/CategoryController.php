@@ -106,6 +106,7 @@ class CategoryController extends Controller
 
         Category::create($validated);
         Cache::forget('home_categories');
+        Cache::forget('home_categories_with_products');
 
         return redirect()
             ->route('admin.categories.index')
@@ -172,6 +173,7 @@ class CategoryController extends Controller
 
         $category->update($validated);
         Cache::forget('home_categories');
+        Cache::forget('home_categories_with_products');
 
         return redirect()
             ->route('admin.categories.index')
@@ -186,6 +188,7 @@ class CategoryController extends Controller
 
         $category->delete();
         Cache::forget('home_categories');
+        Cache::forget('home_categories_with_products');
 
         return back()->with('success', 'Category deleted successfully.');
     }
@@ -354,6 +357,7 @@ class CategoryController extends Controller
 
             DB::commit();
             Cache::forget('home_categories');
+            Cache::forget('home_categories_with_products');
 
         } catch (\Throwable $e) {
             DB::rollBack();

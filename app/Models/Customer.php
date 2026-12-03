@@ -40,4 +40,8 @@ class Customer extends Authenticatable
     {
         return $this->hasMany(Order::class);
     }
+    public function returns(): HasMany
+    {
+        return $this->hasMany(OrderReturn::class, 'customer_id');
+    }
 }

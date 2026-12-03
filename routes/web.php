@@ -4,10 +4,14 @@ use App\Http\Controllers\Admin\AttributeController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\ProductVariantController;
+use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\ShippingMethodController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\Frontend\AddressController;
 use App\Http\Controllers\Frontend\CheckoutController;
@@ -271,6 +275,52 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::patch('blog-categories/{blogCategory}/toggle-status',
         [\App\Http\Controllers\Admin\BlogCategoryController::class, 'toggleStatus']
     )->name('blog-categories.toggle-status');
+
+    Route::get('/orders', [AdminOrderController::class, 'index'])
+        ->name('orders.index');
+    Route::get('/orders/{order}', [AdminOrderController::class, 'show'])
+        ->name('orders.show');
+
+    Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
+        ->name('orders.update-status');
+
+    Route::get('/shipping-methods', [ShippingMethodController::class, 'index'])
+        ->name('shipping-methods.index');
+
+    Route::get('/shipping-methods/create', [ShippingMethodController::class, 'create'])
+        ->name('shipping-methods.create');
+
+    Route::post('/shipping-methods', [ShippingMethodController::class, 'store'])
+        ->name('shipping-methods.store');
+    Route::get('/shipping-methods/{shippingMethod}/edit', [ShippingMethodController::class, 'edit'])
+        ->name('shipping-methods.edit');
+
+    Route::put('/shipping-methods/{shippingMethod}', [ShippingMethodController::class, 'update'])
+        ->name('shipping-methods.update');
+
+    Route::patch('/shipping-methods/{shippingMethod}/toggle-status', [ShippingMethodController::class, 'toggleStatus'])
+        ->name('shipping-methods.toggle-status');
+
+    Route::get('/shipments', [ShipmentController::class, 'index'])
+        ->name('shipments.index');
+
+    Route::get('/shipments/create', [ShipmentController::class, 'create'])
+        ->name('shipments.create');
+
+    Route::post('/shipments', [ShipmentController::class, 'store'])
+        ->name('shipments.store');
+
+    Route::get('/coupons', [CouponController::class, 'index'])
+        ->name('coupons.index');
+
+    Route::get('/coupons/create', [CouponController::class, 'create'])
+        ->name('coupons.create');
+
+    Route::post('/coupons', [CouponController::class, 'store'])
+        ->name('coupons.store');
+
+    Route::get('/coupons/{coupon}/edit', [CouponController::class, 'edit'])
+        ->name('coupons.edit');
 
 });
 

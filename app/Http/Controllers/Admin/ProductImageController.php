@@ -5,7 +5,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\ImageService;
+
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ProductImageController extends Controller
@@ -103,6 +105,7 @@ class ProductImageController extends Controller
 
             throw $exception;
         }
+          Cache::forget('home_categories_with_products');
 
         return back()->with('success', 'Product images uploaded successfully.');
     }
@@ -147,6 +150,7 @@ class ProductImageController extends Controller
         if ($newPath) {
             $imageService->delete($oldPath);
         }
+          Cache::forget('home_categories_with_products');
 
         return back()->with('success', 'Product image updated successfully.');
     }
@@ -160,6 +164,7 @@ class ProductImageController extends Controller
 
             $image->update(['is_primary' => true]);
         });
+          Cache::forget('home_categories_with_products');
 
         return back()->with('success', 'Primary image updated successfully.');
     }
@@ -190,7 +195,7 @@ class ProductImageController extends Controller
         });
 
         $imageService->delete($path);
-
+  Cache::forget('home_categories_with_products');
         return back()->with('success', 'Product image deleted successfully.');
     }
 }

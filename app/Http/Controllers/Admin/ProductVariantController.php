@@ -7,6 +7,7 @@ use App\Models\AttributeValue;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -41,28 +42,7 @@ class ProductVariantController extends Controller
     // Show variants for a product
     public function manage(Product $product)
     {
-        // abort_unless($product->product_type === 'variable', 404);
 
-        // $product->load([
-        //     'variants.attributeValues',
-        // ]);
-
-        // $attributes = Attribute::query()
-        //     ->where('is_active', true)
-        //     ->where('is_variant', true)
-        //     ->with(['values' => function ($query) {
-        //         $query->where('is_active', true)
-        //             ->orderBy('sort_order')
-        //             ->orderBy('value');
-        //     }])
-        //     ->orderBy('sort_order')
-        //     ->orderBy('name')
-        //     ->get();
-
-        // return view('admin.product-variants.manage', compact(
-        //     'product',
-        //     'attributes'
-        // ));
         abort_unless($product->product_type === 'variable', 404);
 
         $product->load([
@@ -80,6 +60,8 @@ class ProductVariantController extends Controller
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
+
+        Cache::forget('home_categories_with_products');
 
         return view('admin.product-variants.manage', compact(
             'product',
@@ -152,7 +134,7 @@ class ProductVariantController extends Controller
                 ]);
             }
         });
-
+        Cache::forget('home_categories_with_products');
         return back()->with('success', 'Product variation created successfully.');
     }
 
@@ -219,6 +201,7 @@ class ProductVariantController extends Controller
 
             $variant->attributeValues()->sync($syncData);
         });
+        Cache::forget('home_categories_with_products');
 
         return back()->with('success', 'Product variation updated successfully.');
     }
@@ -228,6 +211,7 @@ class ProductVariantController extends Controller
     {
         $variant = $product->variants()->findOrFail($variant->id);
         $variant->delete();
+        Cache::forget('home_categories_with_products');
 
         return back()->with('success', 'Product variation deleted successfully.');
     }
