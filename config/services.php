@@ -49,10 +49,11 @@ return [
     ],
 
     'shipmozo' => [
-        'base_url'     => env('SHIPMOZO_BASE_URL'),
-        'public_key'   => env('SHIPMOZO_PUBLIC_KEY'),
-        'private_key'  => env('SHIPMOZO_PRIVATE_KEY'),
-        'warehouse_id' => env('SHIPMOZO_WAREHOUSE_ID'),
+        'base_url'       => env('SHIPMOZO_BASE_URL'),
+        'public_key'     => env('SHIPMOZO_PUBLIC_KEY'),
+        'private_key'    => env('SHIPMOZO_PRIVATE_KEY'),
+        'warehouse_id'   => env('SHIPMOZO_WAREHOUSE_ID'),
+        'pickup_pincode' => env('SHIPMOZO_PICKUP_PINCODE'),
     ],
 
 ];

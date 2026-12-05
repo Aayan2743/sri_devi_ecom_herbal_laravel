@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\ProductVariantController;
 use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\ShipmozoController;
 use App\Http\Controllers\Admin\ShippingMethodController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\Frontend\AddressController;
@@ -340,6 +341,24 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
     Route::get('/coupon-usages', [CouponUsageController::class, 'index'])
         ->name('coupon-usages.index');
+
+    Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
+        ->name('orders.update-status');
+
+    Route::post(
+        '/orders/{order}/shipmozo/rates',
+        [ShipmozoController::class, 'calculateRates']
+    )->name('orders.shipmozo.rates');
+
+    Route::post(
+        '/orders/{order}/shipmozo/push',
+        [ShipmozoController::class, 'pushOrder']
+    )->name('orders.shipmozo.push');
+
+    Route::post(
+        '/orders/{order}/shipmozo/assign',
+        [ShipmozoController::class, 'assignCourier']
+    )->name('orders.shipmozo.assign');
 
 });
 

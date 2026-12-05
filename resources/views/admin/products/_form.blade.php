@@ -34,6 +34,29 @@
             </p>
         </div>
 
+
+<div>
+    <label class="mb-1 block text-sm font-medium">HSN Code</label>
+
+    <input
+        type="text"
+        name="hsn_code"
+        value="{{ old('hsn_code', $product->hsn_code ?? '') }}"
+        maxlength="20"
+        placeholder="Example: Enter HSN code"
+        class="w-full rounded-lg border px-4 py-2.5"
+    >
+
+    @error('hsn_code')
+        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+    @enderror
+
+    <p class="mt-1 text-xs text-gray-400">
+        Enter the applicable HSN code for GST and shipping documentation.
+    </p>
+</div>
+
+
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
                 <label class="mb-1 block text-sm font-medium">Category</label>

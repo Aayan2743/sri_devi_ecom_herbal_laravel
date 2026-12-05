@@ -11,6 +11,7 @@ class Product extends Model
         'name',
         'slug',
         'sku',
+        'hsn_code',
         'category_id',
         'brand_id',
         'product_type',

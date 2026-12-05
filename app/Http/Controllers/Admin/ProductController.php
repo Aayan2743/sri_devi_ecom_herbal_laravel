@@ -90,6 +90,7 @@ class ProductController extends Controller
              ...$validated,
             'slug'              => $this->uniqueSlug($validated['name']),
             'sku'               => $validated['sku'] ?: null,
+            'hsn_code'          => $validated['hsn_code'] ?: null,
             'sale_price'        => $validated['sale_price'] ?: null,
             'brand_id'          => $validated['brand_id'] ?: null,
             'category_id'       => $validated['category_id'] ?: null,
@@ -136,6 +137,7 @@ class ProductController extends Controller
              ...$validated,
             'slug'              => $this->uniqueSlug($validated['name'], $product->id),
             'sku'               => $validated['sku'] ?: null,
+            'hsn_code'          => $validated['hsn_code'] ?: null,
             'sale_price'        => $validated['sale_price'] ?: null,
             'brand_id'          => $validated['brand_id'] ?: null,
             'category_id'       => $validated['category_id'] ?: null,
@@ -179,6 +181,11 @@ class ProductController extends Controller
                 'string',
                 'max:100',
                 Rule::unique('products', 'sku')->ignore($productId),
+            ],
+            'hsn_code'          => [
+                'nullable',
+                'string',
+                'max:20',
             ],
 
             'category_id'       => [

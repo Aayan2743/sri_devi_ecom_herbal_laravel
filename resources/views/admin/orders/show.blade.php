@@ -19,10 +19,22 @@
             </p>
         </div>
 
-        <a href="{{ route('admin.orders.index') }}"
-           class="px-4 py-2 border rounded-lg text-sm hover:bg-gray-100">
-            ← Back to Orders
-        </a>
+       <div class="flex items-center gap-2">
+
+    @if(in_array($order->order_status, ['confirmed', 'processing']))
+      <button type="button"
+        onclick="openShippingModal()"
+        class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">
+    Shipping
+</button>
+    @endif
+
+    <a href="{{ route('admin.orders.index') }}"
+       class="px-4 py-2 border rounded-lg text-sm hover:bg-gray-100">
+        ← Back to Orders
+    </a>
+
+</div>
     </div>
 
     @if(session('success'))
@@ -308,5 +320,446 @@
     @endif
 
 </div>
+
+
+
+<div id="shippingModal"
+     class="hidden fixed inset-0 bg-black bg-opacity-50 items-start justify-center z-50 overflow-y-auto p-4">
+
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-5xl max-h-[95vh] overflow-y-auto">
+
+        <div class="flex items-center justify-between border-b p-5">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800">Book Shipping</h2>
+                <p class="text-sm text-gray-500">
+                    Order #{{ $order->order_number }}
+                </p>
+            </div>
+
+            <button type="button"
+                    onclick="closeShippingModal()"
+                    class="text-gray-500 hover:text-gray-800 text-2xl">
+                &times;
+            </button>
+        </div>
+
+        <div class="p-5">
+
+            <form id="shippingRateForm">
+
+                @csrf
+
+                <h3 class="font-semibold text-gray-800 mb-4">
+                    Package Details
+                </h3>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1">
+                            Dead Weight (grams)
+                        </label>
+                        <input type="number"
+                               name="weight_g"
+                               step="0.01"
+                               min="0.01"
+                               required
+                               placeholder="Example: 500"
+                               class="w-full rounded-lg border-gray-300">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1">
+                            Length (cm)
+                        </label>
+                        <input type="number"
+                               name="length_cm"
+                               step="0.01"
+                               min="0.01"
+                               required
+                               placeholder="Example: 22"
+                               class="w-full rounded-lg border-gray-300">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1">
+                            Width (cm)
+                        </label>
+                        <input type="number"
+                               name="width_cm"
+                               step="0.01"
+                               min="0.01"
+                               required
+                               placeholder="Example: 15"
+                               class="w-full rounded-lg border-gray-300">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1">
+                            Height (cm)
+                        </label>
+                        <input type="number"
+                               name="height_cm"
+                               step="0.01"
+                               min="0.01"
+                               required
+                               placeholder="Example: 10"
+                               class="w-full rounded-lg border-gray-300">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1">
+                            Package Type
+                        </label>
+                        <select name="package_type"
+                                required
+                                class="w-full rounded-lg border-gray-300">
+                            <option value="SPS">SPS</option>
+                            <option value="MPS">MPS</option>
+                            <option value="B2B">B2B</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1">
+                            ROV Type
+                        </label>
+                        <select name="rov_type"
+                                required
+                                class="w-full rounded-lg border-gray-300">
+                            <option value="ROV_OWNER">ROV OWNER</option>
+                            <option value="ROV_CARRIER">ROV CARRIER</option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <div id="shippingError"
+                     class="hidden mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
+                </div>
+
+                <button type="submit"
+                        id="calculateShippingButton"
+                        class="mt-5 w-full rounded-lg bg-blue-600 px-5 py-3 text-white font-semibold hover:bg-blue-700">
+                    Get Shipping Rates
+                </button>
+
+            </form>
+
+            <div id="shippingRates" class="mt-5 space-y-3"></div>
+
+        </div>
+    </div>
+</div>
+
+
+
+
+
+
+<script>
+
+
+const shippingRateUrl = @json(route('admin.orders.shipmozo.rates', $order->id));
+const shippingPushUrl = @json(route('admin.orders.shipmozo.push', $order->id));
+const shippingAssignUrl = @json(route('admin.orders.shipmozo.assign', $order->id));
+
+// Open shipping modal
+window.openShippingModal = function () {
+    const modal = document.getElementById('shippingModal');
+
+    if (!modal) {
+        console.error('Shipping modal not found.');
+        return;
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+};
+
+// Close shipping modal
+window.closeShippingModal = function () {
+    const modal = document.getElementById('shippingModal');
+
+    if (!modal) return;
+
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+};
+
+document.addEventListener('DOMContentLoaded', function () {
+
+    const form = document.getElementById('shippingRateForm');
+
+    if (!form) {
+        console.error('Shipping rate form not found.');
+        return;
+    }
+
+    const button = document.getElementById('calculateShippingButton');
+    const errorBox = document.getElementById('shippingError');
+    const ratesBox = document.getElementById('shippingRates');
+
+    // Display errors
+    function showError(message) {
+        errorBox.textContent = message;
+        errorBox.classList.remove('hidden');
+    }
+
+    // Get shipping rates
+    form.addEventListener('submit', async function (event) {
+
+        event.preventDefault();
+
+        errorBox.classList.add('hidden');
+        errorBox.textContent = '';
+        ratesBox.replaceChildren();
+
+        button.disabled = true;
+        button.textContent = 'Calculating rates...';
+
+        try {
+
+            const response = await fetch(shippingRateUrl, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new FormData(form)
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || 'Unable to calculate shipping rates.'
+                );
+            }
+
+            const couriers = result.data;
+
+            const heading = document.createElement('h3');
+            heading.className = 'font-semibold text-gray-800 text-lg mb-4';
+            heading.textContent = 'Available Courier Rates';
+
+            ratesBox.appendChild(heading);
+
+            if (!Array.isArray(couriers) || couriers.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'text-sm text-gray-500';
+                empty.textContent = 'No courier services available.';
+                ratesBox.appendChild(empty);
+                return;
+            }
+
+            const ratesPerPage = 5;
+            let currentPage = 1;
+
+            function renderRatesPage() {
+
+                ratesBox.querySelectorAll(
+                    '.courier-card, .courier-pagination'
+                ).forEach(element => element.remove());
+
+                const startIndex = (currentPage - 1) * ratesPerPage;
+
+                const pageCouriers = couriers.slice(
+                    startIndex,
+                    startIndex + ratesPerPage
+                );
+
+                pageCouriers.forEach(function (courier) {
+
+                    const card = document.createElement('div');
+                    card.className =
+                        'courier-card border rounded-lg p-4 hover:border-blue-400';
+
+                    const name = document.createElement('p');
+                    name.className = 'font-semibold text-gray-800';
+                    name.textContent = courier.name || 'Courier';
+
+                    const price = document.createElement('p');
+                    price.className = 'text-xl font-bold text-green-700 mt-2';
+                    price.textContent =
+                        '₹' + (courier.total_charges ?? '-');
+
+                    const delivery = document.createElement('p');
+                    delivery.className = 'text-sm text-gray-500 mt-2';
+                    delivery.textContent =
+                        'Estimated delivery: ' +
+                        (courier.estimated_delivery || 'Not available');
+
+                    const details = document.createElement('p');
+                    details.className = 'text-xs text-gray-500 mt-1';
+                    details.textContent =
+                        'Shipping: ₹' + (courier.shipping_charges ?? '-') +
+                        ' | GST: ₹' + (courier.gst ?? '-');
+
+                    const selectButton = document.createElement('button');
+                    selectButton.type = 'button';
+                    selectButton.textContent = 'Select Courier';
+                    selectButton.className =
+                        'mt-4 w-full rounded-lg bg-green-600 px-4 py-2 text-white text-sm font-semibold hover:bg-green-700';
+
+                    selectButton.addEventListener('click', async function () {
+
+                        if (!courier.id) {
+                            alert('Courier ID is missing in the rate response.');
+                            return;
+                        }
+
+                        selectButton.disabled = true;
+
+                        try {
+
+                            // Push order to Shipmozo
+                            selectButton.textContent = 'Pushing order...';
+
+                            const pushResponse = await fetch(shippingPushUrl, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest'
+                                },
+                                body: new FormData(form)
+                            });
+
+                            const pushResult = await pushResponse.json();
+
+                            if (!pushResponse.ok || !pushResult.success) {
+                                throw new Error(
+                                    pushResult.message ||
+                                    'Unable to push order to Shipmozo.'
+                                );
+                            }
+
+                            if (!pushResult.external_order_id) {
+                                throw new Error(
+                                    'Shipmozo order ID missing. Verify the order before retrying.'
+                                );
+                            }
+
+                            // Assign selected courier
+                            selectButton.textContent = 'Assigning courier...';
+
+                            const assignData = new FormData(form);
+                            assignData.set('courier_id', String(courier.id));
+
+                            const assignResponse = await fetch(shippingAssignUrl, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest'
+                                },
+                                body: assignData
+                            });
+
+                            const assignResult = await assignResponse.json();
+
+                            if (!assignResponse.ok || !assignResult.success) {
+                                throw new Error(
+                                    assignResult.message ||
+                                    'Unable to assign courier.'
+                                );
+                            }
+
+                            selectButton.textContent = 'Courier Assigned';
+                            selectButton.classList.remove(
+                                'bg-green-600',
+                                'hover:bg-green-700'
+                            );
+                            selectButton.classList.add('bg-gray-500');
+
+                            alert(assignResult.message);
+
+                            console.log(
+                                'Shipmozo assignment response:',
+                                assignResult.data
+                            );
+
+                        } catch (error) {
+
+                            alert(error.message);
+
+                            selectButton.disabled = false;
+                            selectButton.textContent = 'Select Courier';
+                        }
+                    });
+
+                    card.append(
+                        name,
+                        price,
+                        delivery,
+                        details,
+                        selectButton
+                    );
+
+                    ratesBox.appendChild(card);
+                });
+
+                const totalPages = Math.ceil(
+                    couriers.length / ratesPerPage
+                );
+
+                if (totalPages <= 1) return;
+
+                const pagination = document.createElement('div');
+                pagination.className =
+                    'courier-pagination flex items-center justify-between gap-3 border-t pt-4 mt-4';
+
+                const previous = document.createElement('button');
+                previous.type = 'button';
+                previous.textContent = 'Previous';
+                previous.disabled = currentPage === 1;
+                previous.className =
+                    'px-4 py-2 border rounded-lg text-sm disabled:opacity-40';
+
+                previous.addEventListener('click', function () {
+                    if (currentPage > 1) {
+                        currentPage--;
+                        renderRatesPage();
+                    }
+                });
+
+                const pageNumber = document.createElement('span');
+                pageNumber.className = 'text-sm font-medium text-gray-600';
+                pageNumber.textContent =
+                    `Page ${currentPage} of ${totalPages}`;
+
+                const next = document.createElement('button');
+                next.type = 'button';
+                next.textContent = 'Next';
+                next.disabled = currentPage === totalPages;
+                next.className =
+                    'px-4 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-40';
+
+                next.addEventListener('click', function () {
+                    if (currentPage < totalPages) {
+                        currentPage++;
+                        renderRatesPage();
+                    }
+                });
+
+                pagination.append(previous, pageNumber, next);
+                ratesBox.appendChild(pagination);
+            }
+
+            renderRatesPage();
+
+        } catch (error) {
+
+            showError(error.message);
+
+        } finally {
+
+            button.disabled = false;
+            button.textContent = 'Get Shipping Rates';
+        }
+    });
+});
+
+</script>
+
 
 @endsection

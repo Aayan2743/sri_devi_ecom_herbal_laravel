@@ -123,6 +123,7 @@ class OrderController extends Controller
                     'product_name'       => $product->name,
                     'variant_name'       => $variantName,
                     'sku'                => $sku,
+                    'hsn_code'           => $product->hsn_code,
                     'price'              => $price,
                     'quantity'           => $quantity,
                     'total'              => $lineTotal,
