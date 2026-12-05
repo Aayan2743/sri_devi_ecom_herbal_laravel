@@ -1,13 +1,12 @@
-]
 <?php
-    namespace App\Models;
+namespace App\Models;
 
-    use Illuminate\Database\Eloquent\Model;
-    use Illuminate\Database\Eloquent\Relations\BelongsTo;
-    use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-    class Shipment extends Model
-    {
+class Shipment extends Model
+{
     protected $fillable = [
         'order_id',
         'shipping_method_id',

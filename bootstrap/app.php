@@ -14,15 +14,22 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'admin' => AdminMiddleware::class,
+
         ]);
 
         $middleware->validateCsrfTokens(except: [
             'payu/response',
         ]);
 
-        $middleware->redirectGuestsTo(
-            fn() => route('customer.login')
-        );
+        $middleware->redirectGuestsTo(function ($request) {
+
+            if ($request->is('admin') || $request->is('admin/*')) {
+                return route('admin.login');
+            }
+
+            return route('customer.login');
+
+        });
 
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Shipment;
+use App\Models\ShipmentHistory;
 use App\Models\ShippingMethod;
 use App\Services\Shipping\ShipmozoService;
 use Illuminate\Http\Client\ConnectionException;
@@ -30,7 +31,7 @@ class ShipmozoController extends Controller
         ]);
 
         // Only confirmed or processing orders can be shipped.
-        if (! in_array($order->order_status, ['confirmed', 'processing'])) {
+        if (! in_array($order->order_status, ['confirmed', 'processing', 'shipping_cancelled'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'Shipping is available only for confirmed or processing orders.',
@@ -432,9 +433,13 @@ class ShipmozoController extends Controller
                 'status'              => 'assigned',
             ]);
 
+            $order->update([
+                'order_status' => 'shipped',
+            ]);
+
             return response()->json([
                 'success' => true,
-                'message' => 'Courier assigned successfully.',
+                'message' => 'Courier assigned successfully. Order status updated to shipped.',
                 'data'    => $result['data'] ?? [],
             ]);
 
@@ -467,6 +472,196 @@ class ShipmozoController extends Controller
                 'message' => $exception->getMessage(),
             ], 422);
         }
+    }
+
+    public function cancelShipment(
+        Request $request,
+        Order $order,
+        ShipmozoService $shipmozo
+    ) {
+        $validated = $request->validate([
+            'remarks' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $shipment = Shipment::where('order_id', $order->id)
+            ->whereHas('shippingMethod', function ($query) {
+                $query->where('code', 'shipmozo');
+            })
+            ->first();
+
+        if (! $shipment || empty($shipment->external_order_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Shipmozo shipment not found.',
+            ], 404);
+        }
+
+        $apiResponse = $shipment->api_response ?? [];
+
+        $awbNumber = $shipment->awb_number ?? data_get($apiResponse, 'assign_courier.data.awb_number');
+
+        if (empty($awbNumber)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'AWB number not found.',
+            ], 422);
+        }
+
+        if ($shipment->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Shipment is already cancelled.',
+            ], 422);
+        }
+
+        $oldStatus = $shipment->status;
+
+        try {
+            $result = $shipmozo->post('cancel-order', [
+                'order_id'   => $shipment->external_order_id,
+                'awb_number' => $awbNumber,
+            ]);
+
+            $apiResponse['cancel_order'] = $result;
+
+            DB::transaction(function () use (
+                $shipment,
+                $order,
+                $oldStatus,
+                $validated,
+                $apiResponse,
+                $awbNumber
+            ) {
+                $shipment->update([
+                    'awb_number'   => $awbNumber,
+                    'status'       => 'cancelled',
+                    'api_response' => $apiResponse,
+                    'notes'        => $validated['remarks'],
+                ]);
+
+                $order->update([
+                    'order_status' => 'shipping_cancelled',
+                ]);
+
+                ShipmentHistory::create([
+                    'shipment_id' => $shipment->id,
+                    'action'      => 'cancelled',
+                    'old_value'   => $oldStatus,
+                    'new_value'   => 'cancelled',
+                    'reason'      => $validated['remarks'],
+                    'changed_by'  => auth()->id(),
+                ]);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Shipmozo shipment cancelled successfully.',
+                'data'    => $result['data'] ?? [],
+            ]);
+
+        } catch (ConnectionException $exception) {
+
+            DB::transaction(function () use (
+                $shipment,
+                $oldStatus,
+                $validated
+            ) {
+                $shipment->update([
+                    'status' => 'cancel_unknown',
+                    'notes'  => 'Cancellation result unknown. Verify in Shipmozo dashboard.',
+                ]);
+
+                ShipmentHistory::create([
+                    'shipment_id' => $shipment->id,
+                    'action'      => 'cancel_unknown',
+                    'old_value'   => $oldStatus,
+                    'new_value'   => 'cancel_unknown',
+                    'reason'      => $validated['remarks']
+                    . ' | Connection failed; verify cancellation in Shipmozo.',
+                    'changed_by'  => auth()->id(),
+                ]);
+            });
+
+            Log::warning('Shipmozo cancellation connection failed.', [
+                'order_id'    => $order->id,
+                'shipment_id' => $shipment->id,
+                'error'       => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Cancellation result is unknown. Verify the shipment in Shipmozo before retrying.',
+            ], 503);
+
+        } catch (RuntimeException $exception) {
+
+            ShipmentHistory::create([
+                'shipment_id' => $shipment->id,
+                'action'      => 'cancel_failed',
+                'old_value'   => $oldStatus,
+                'new_value'   => $oldStatus,
+                'reason'      => $validated['remarks']
+                . ' | API error: ' . $exception->getMessage(),
+                'changed_by'  => auth()->id(),
+            ]);
+
+            Log::warning('Shipmozo cancellation failed.', [
+                'order_id'    => $order->id,
+                'shipment_id' => $shipment->id,
+                'error'       => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function printLabel(
+        \App\Models\Shipment $shipment,
+        \App\Services\Shipping\ShipmozoService $shipmozo
+    ) {
+        abort_unless(
+            $shipment->shippingMethod?->code === 'shipmozo',
+            404,
+            'Shipmozo shipment not found.'
+        );
+
+        abort_unless(
+            ! empty($shipment->awb_number),
+            404,
+            'AWB number is not available.'
+        );
+
+        $response = $shipmozo->get(
+            'get-order-label/' . rawurlencode($shipment->awb_number) . '?type_of_label=PDF'
+        );
+
+        $labelData = $response['data'][0] ?? null;
+
+        abort_unless(
+            ($labelData['type'] ?? null) === 'BASE64',
+            502,
+            'Shipmozo did not return a Base64 label.'
+        );
+
+        $base64Label = $labelData['label'] ?? '';
+
+        if (! preg_match('/^data:image\/png;base64,(.+)$/s', $base64Label, $matches)) {
+            abort(502, 'Invalid shipping label image format.');
+        }
+
+        $image = base64_decode($matches[1], true);
+
+        abort_unless($image !== false, 502, 'Unable to decode shipping label.');
+
+        return response($image)
+            ->header('Content-Type', 'image/png')
+            ->header(
+                'Content-Disposition',
+                'inline; filename="shipping-label-' . $shipment->awb_number . '.png"'
+            );
     }
 
 }

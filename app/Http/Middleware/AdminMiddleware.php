@@ -3,31 +3,36 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class AdminMiddleware
 {
-    /**
-     * Handle an incoming request.
-     *
-     * @param  Closure(Request): (Response)  $next
-     */
     public function handle(Request $request, Closure $next): Response
     {
-
-        if (! auth()->check()) {
+        // Check authentication using default web guard
+        if (! Auth::check()) {
             return redirect()->route('admin.login');
         }
 
-        if (auth()->user()->role !== 'admin') {
+        $admin = Auth::user();
+
+        // Check admin role
+        if ($admin->role !== 'admin') {
             abort(403, 'Unauthorized access.');
         }
 
-        if (! auth()->user()->is_active) {
-            auth()->logout();
+        // Check account status
+        if (! $admin->is_active) {
+            Auth::logout();
+
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
 
             return redirect()->route('admin.login')
-                ->withErrors(['email' => 'Your account is inactive.']);
+                ->withErrors([
+                    'email' => 'Your account is inactive.',
+                ]);
         }
 
         return $next($request);

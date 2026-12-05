@@ -21,13 +21,27 @@
 
        <div class="flex items-center gap-2">
 
-    @if(in_array($order->order_status, ['confirmed', 'processing']))
-      <button type="button"
+@if(
+    in_array($order->order_status, ['confirmed', 'processing', 'shipped']) &&
+    (
+        $order->shipments->isEmpty() ||
+        $order->shipments->first()->status === 'cancelled'
+    )
+)
+    <button type="button"
         onclick="openShippingModal()"
         class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">
-    Shipping
-</button>
-    @endif
+        Shipping
+    </button>
+@endif
+
+   @if($order->order_status === 'shipped' && $order->shipments->isNotEmpty() && $order->shipments->first()->status === 'assigned')
+    <button type="button"
+        onclick="openCancelShipmentModal()"
+        class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700">
+        Cancel Shipment
+    </button>
+@endif
 
     <a href="{{ route('admin.orders.index') }}"
        class="px-4 py-2 border rounded-lg text-sm hover:bg-gray-100">
@@ -44,62 +58,104 @@
 @endif
 
     {{-- Order and Payment Status --}}
+  
+{{-- Order, Payment and Shipment Status --}}
+
+{{-- Order, Payment and Shipment Status --}}
+<div class="bg-white border rounded-xl p-5">
+
+    {{-- Row 1 --}}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
 
-        <div class="bg-white border rounded-xl p-5">
+        {{-- Order Status --}}
+        <div>
             <p class="text-sm text-gray-500">Order Status</p>
-          <form action="{{ route('admin.orders.update-status', $order->id) }}"
-      method="POST"
-      class="mt-4 flex flex-wrap items-center gap-3">
 
-    @csrf
-    @method('PATCH')
+            <form action="{{ route('admin.orders.update-status', $order->id) }}"
+                  method="POST"
+                  class="mt-3 flex flex-wrap items-center gap-3">
+                @csrf
+                @method('PATCH')
 
-    <select name="order_status"
-            class="rounded-lg border border-gray-300 px-4 py-2 text-sm">
-        <option value="pending" @selected($order->order_status === 'pending')>
-            Pending
-        </option>
+                <select name="order_status"
+                        class="rounded-lg border border-gray-300 px-4 py-2 text-sm">
+                    @foreach(['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'] as $status)
+                        <option value="{{ $status }}"
+                            @selected($order->order_status === $status)>
+                            {{ ucfirst($status) }}
+                        </option>
+                    @endforeach
+                </select>
 
-        <option value="confirmed" @selected($order->order_status === 'confirmed')>
-            Confirmed
-        </option>
-
-        <option value="processing" @selected($order->order_status === 'processing')>
-            Processing
-        </option>
-
-        <option value="shipped" @selected($order->order_status === 'shipped')>
-            Shipped
-        </option>
-
-        <option value="delivered" @selected($order->order_status === 'delivered')>
-            Delivered
-        </option>
-
-        <option value="cancelled" @selected($order->order_status === 'cancelled')>
-            Cancelled
-        </option>
-    </select>
-
-    <button type="submit"
-            class="rounded-lg bg-green-600 px-5 py-2 text-sm font-semibold text-white hover:bg-green-700">
-        Update Status
-    </button>
-</form>
+                <button type="submit"
+                        class="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700">
+                    Update
+                </button>
+            </form>
         </div>
 
-        <div class="bg-white border rounded-xl p-5">
+        {{-- Payment Status --}}
+        <div>
             <p class="text-sm text-gray-500">Payment Status</p>
-            <h3 class="text-lg font-semibold mt-2">
+            <h3 class="text-lg font-semibold mt-3">
                 {{ ucfirst($order->payment_status) }}
             </h3>
         </div>
 
     </div>
 
+    {{-- Row 2 --}}
+    @php
+        $shipment = $order->shipments->first();
+    @endphp
+
+    <div class="border-t mt-5 pt-5 flex flex-wrap items-center justify-between gap-4">
+
+        <div>
+            <p class="text-sm text-gray-500">Shipment Status</p>
+
+            @if($shipment)
+                <p class="font-semibold mt-2">
+                    {{ ucfirst(str_replace('_', ' ', $shipment->status)) }}
+                </p>
+
+                @if($shipment->awb_number)
+                    <p class="text-sm text-gray-500 mt-1">
+                        AWB: {{ $shipment->awb_number }}
+                    </p>
+                @endif
+            @else
+                <p class="text-sm text-gray-400 mt-2">
+                    No shipment created yet.
+                </p>
+            @endif
+        </div>
+
+        @if($shipment)
+            <a href="{{ route('admin.shipments.history', $shipment->id) }}"
+               class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">
+                View History
+            </a>
+        @endif
+
+        @if($shipment && $shipment->awb_number)
+    <a href="{{ route('admin.shipments.label', $shipment->id) }}"
+       target="_blank"
+       class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
+        <i class="fas fa-print mr-1"></i>
+        Print Label
+    </a>
+@endif
+
+    </div>
+
+</div>
+
+
+
     {{-- Customer and Address --}}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        
 
         <div class="bg-white border rounded-xl p-5">
             <h3 class="font-semibold text-gray-800 mb-4">
@@ -454,15 +510,174 @@
 
 
 
+{{-- Cancel Shipment Modal --}}
+<div id="cancelShipmentModal"
+     class="hidden fixed inset-0 bg-black/50 items-center justify-center z-[60] p-4">
+
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md">
+
+        <div class="flex justify-between items-center border-b p-5">
+            <h2 class="text-lg font-bold text-gray-800">
+                Cancel Shipment
+            </h2>
+
+            <button type="button"
+                onclick="closeCancelShipmentModal()"
+                class="text-2xl text-gray-500">
+                &times;
+            </button>
+        </div>
+
+        <form id="cancelShipmentForm" class="p-5">
+
+            @csrf
+
+            <p class="text-sm text-gray-600 mb-4">
+                This will request cancellation of the Shipmozo shipment.
+                Your customer's Laravel order will not be cancelled.
+            </p>
+
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+                Cancellation Remarks <span class="text-red-600">*</span>
+            </label>
+
+            <textarea
+                name="remarks"
+                id="cancellationRemarks"
+                rows="4"
+                maxlength="1000"
+                required
+                placeholder="Enter reason for shipment cancellation..."
+                class="w-full rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500"></textarea>
+
+            <div id="cancelShipmentError"
+                 class="hidden mt-3 rounded-lg bg-red-100 p-3 text-sm text-red-700">
+            </div>
+
+            <div class="flex justify-end gap-3 mt-5">
+
+                <button type="button"
+                    onclick="closeCancelShipmentModal()"
+                    class="px-4 py-2 border rounded-lg text-sm">
+                    Close
+                </button>
+
+                <button type="submit"
+                    id="confirmCancelShipmentButton"
+                    class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700">
+                    Confirm Cancellation
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+
+
+
 
 
 
 <script>
 
 
+const cancelShipmentUrl = @json(
+    route('admin.orders.shipmozo.cancel', $order->id)
+);
+
+window.openCancelShipmentModal = function () {
+    const modal = document.getElementById('cancelShipmentModal');
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+};
+
+window.closeCancelShipmentModal = function () {
+    const modal = document.getElementById('cancelShipmentModal');
+
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+};
+
+document.addEventListener('DOMContentLoaded', function () {
+
+    const form = document.getElementById('cancelShipmentForm');
+
+    if (!form) return;
+
+    const button = document.getElementById(
+        'confirmCancelShipmentButton'
+    );
+
+    const errorBox = document.getElementById(
+        'cancelShipmentError'
+    );
+
+    form.addEventListener('submit', async function (event) {
+
+        event.preventDefault();
+
+        if (!confirm(
+            'Are you sure you want to cancel this Shipmozo shipment?'
+        )) {
+            return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Cancelling...';
+
+        errorBox.classList.add('hidden');
+        errorBox.textContent = '';
+
+        try {
+
+            const response = await fetch(cancelShipmentUrl, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new FormData(form)
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || 'Shipment cancellation failed.'
+                );
+            }
+
+            alert(result.message);
+
+            window.location.reload();
+
+        } catch (error) {
+
+            errorBox.textContent = error.message;
+            errorBox.classList.remove('hidden');
+
+            button.disabled = false;
+            button.textContent = 'Confirm Cancellation';
+        }
+    });
+});
+
+
+
+
 const shippingRateUrl = @json(route('admin.orders.shipmozo.rates', $order->id));
 const shippingPushUrl = @json(route('admin.orders.shipmozo.push', $order->id));
 const shippingAssignUrl = @json(route('admin.orders.shipmozo.assign', $order->id));
+
+
+
+
+
+
 
 // Open shipping modal
 window.openShippingModal = function () {

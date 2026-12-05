@@ -247,7 +247,7 @@
 
                 <div class="hidden sm:block text-right">
                     <p class="text-sm font-semibold text-gray-800">
-                        {{ auth()->user()->name }}
+                       {{ auth()->user()?->name ?? 'Guest' }}
                     </p>
                     <p class="text-xs text-gray-500">Administrator</p>
                 </div>

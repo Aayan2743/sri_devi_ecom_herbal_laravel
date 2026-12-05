@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\ProductVariantController;
 use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\ShipmentHistoryController;
 use App\Http\Controllers\Admin\ShipmozoController;
 use App\Http\Controllers\Admin\ShippingMethodController;
 use App\Http\Controllers\CartController;
@@ -359,6 +360,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
         '/orders/{order}/shipmozo/assign',
         [ShipmozoController::class, 'assignCourier']
     )->name('orders.shipmozo.assign');
+
+    Route::post(
+        '/orders/{order}/shipmozo/cancel',
+        [ShipmozoController::class, 'cancelShipment']
+    )->name('orders.shipmozo.cancel');
+
+    Route::get(
+        '/shipments/{shipment}/history',
+        [ShipmentHistoryController::class, 'show']
+    )->name('shipments.history');
+
+    Route::get(
+        '/shipments/{shipment}/label',
+        [ShipmozoController::class, 'printLabel']
+    )->name('shipments.label');
 
 });
 

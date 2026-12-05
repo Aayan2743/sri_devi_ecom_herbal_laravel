@@ -38,14 +38,26 @@
 <div>
     <label class="mb-1 block text-sm font-medium">HSN Code</label>
 
-    <input
+    {{-- <input
         type="text"
         name="hsn_code"
         value="{{ old('hsn_code', $product->hsn_code ?? '') }}"
         maxlength="20"
         placeholder="Example: Enter HSN code"
         class="w-full rounded-lg border px-4 py-2.5"
-    >
+    > --}}
+
+    <input
+    type="text"
+    name="hsn_code"
+    value="{{ old('hsn_code', $product->hsn_code ?? '') }}"
+    inputmode="numeric"
+    maxlength="20"
+    pattern="[0-9]*"
+    oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+    placeholder="Enter HSN Code"
+    class="w-full rounded-lg border-gray-300"
+>
 
     @error('hsn_code')
         <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

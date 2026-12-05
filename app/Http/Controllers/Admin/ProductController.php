@@ -186,6 +186,7 @@ class ProductController extends Controller
                 'nullable',
                 'string',
                 'max:20',
+                'regex:/^[0-9]+$/',
             ],
 
             'category_id'       => [
