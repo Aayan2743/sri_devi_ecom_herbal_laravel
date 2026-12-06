@@ -38,13 +38,17 @@ return [
     */
 
     'guards'           => [
-        'web'      => [
+        'web'        => [
             'driver'   => 'session',
             'provider' => 'users',
         ],
-        'customer' => [
+        'customer'   => [
             'driver'   => 'session',
             'provider' => 'customers',
+        ],
+        'telecaller' => [
+            'driver'   => 'session',
+            'provider' => 'telecallers',
         ],
     ],
 
@@ -66,14 +70,18 @@ return [
     */
 
     'providers'        => [
-        'users'     => [
+        'users'       => [
             'driver' => 'eloquent',
             'model'  => env('AUTH_MODEL', User::class),
         ],
 
-        'customers' => [
+        'customers'   => [
             'driver' => 'eloquent',
             'model'  => App\Models\Customer::class,
+        ],
+        'telecallers' => [
+            'driver' => 'eloquent',
+            'model'  => App\Models\Telecaller::class,
         ],
     ],
 

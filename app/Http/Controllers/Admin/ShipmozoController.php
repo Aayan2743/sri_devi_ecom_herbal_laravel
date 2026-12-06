@@ -11,18 +11,20 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class ShipmozoController extends Controller
 {
+
     public function calculateRates(
         Request $request,
         Order $order,
         ShipmozoService $shipmozo
     ) {
-        // Validate package details entered by admin.
+        // Validate package details.
         $validated = $request->validate([
-            'weight_g'     => ['required', 'numeric', 'gt:0'],
+            'weight_g'     => ['required', 'numeric', 'gt:0', 'max:70000'],
             'length_cm'    => ['required', 'numeric', 'gt:0'],
             'width_cm'     => ['required', 'numeric', 'gt:0'],
             'height_cm'    => ['required', 'numeric', 'gt:0'],
@@ -30,15 +32,21 @@ class ShipmozoController extends Controller
             'rov_type'     => ['required', 'in:ROV_OWNER,ROV_CARRIER'],
         ]);
 
-        // Only confirmed or processing orders can be shipped.
-        if (! in_array($order->order_status, ['confirmed', 'processing', 'shipping_cancelled'])) {
+        // Validate order status.
+        if (! in_array($order->order_status, [
+            'confirmed',
+            'processing',
+            'shipping_cancelled',
+            'pending',
+            'shipped',
+        ])) {
             return response()->json([
                 'success' => false,
-                'message' => 'Shipping is available only for confirmed or processing orders.',
+                'message' => 'Shipping rates are not available for this order status.',
             ], 422);
         }
 
-        // Load the delivery address.
+        // Load delivery address.
         $order->loadMissing('address');
 
         if (! $order->address) {
@@ -58,11 +66,57 @@ class ShipmozoController extends Controller
             ], 422);
         }
 
-        // Convert website payment method to Shipmozo payment type.
+        // Get Shipmozo shipping method.
+        $shippingMethod = ShippingMethod::where('code', 'shipmozo')
+            ->where('is_active', true)
+            ->first();
+
+        if (! $shippingMethod) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Shipmozo shipping method is not active.',
+            ], 422);
+        }
+
+        // Get latest shipment attempt.
+        $shipment = Shipment::where('order_id', $order->id)
+            ->where('shipping_method_id', $shippingMethod->id)
+            ->latest('id')
+            ->first();
+
+        /*
+     * If there is no shipment, or the previous shipment
+     * was cancelled, rates can still be calculated.
+     *
+     * The actual new shipment record is created by pushOrder().
+     */
+        if ($shipment) {
+
+            if (in_array($shipment->status, [
+                'push_pending',
+                'push_unknown',
+                'assign_unknown',
+            ])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Previous shipment operation is pending or unknown. Verify Shipmozo before proceeding.',
+                ], 422);
+            }
+
+            if ($shipment->status !== 'cancelled' && ! empty($shipment->external_order_id)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This shipment is already pushed. Cancel the existing shipment before creating another shipment attempt.',
+                ], 422);
+            }
+        }
+
+        // Convert payment method.
         $paymentType = strtolower($order->payment_method) === 'cod'
             ? 'COD'
             : 'PREPAID';
 
+        // Prepare rate calculator request.
         $requestData = [
             'pickup_pincode'   => (string) $pickupPincode,
             'delivery_pincode' => (string) $deliveryPincode,
@@ -72,6 +126,7 @@ class ShipmozoController extends Controller
             'type_of_package'  => $validated['package_type'],
             'rov_type'         => $validated['rov_type'],
             'weight'           => (float) $validated['weight_g'],
+
             'dimensions'       => [
                 [
                     'no_of_box' => '1',
@@ -82,22 +137,49 @@ class ShipmozoController extends Controller
             ],
         ];
 
-        // COD amount is required for COD shipments.
         if ($paymentType === 'COD') {
             $requestData['cod_amount'] = (float) $order->total_amount;
         }
 
         try {
+
+            // Fetch rates from Shipmozo.
             $result = $shipmozo->post(
                 'rate-calculator',
                 $requestData
             );
+
+            // Save package details to the current shipment attempt,
+            // but do not overwrite a cancelled shipment.
+            if ($shipment && $shipment->status !== 'cancelled') {
+                $shipment->update([
+                    'weight_g'      => $validated['weight_g'],
+                    'length_cm'     => $validated['length_cm'],
+                    'width_cm'      => $validated['width_cm'],
+                    'height_cm'     => $validated['height_cm'],
+                    'package_type'  => $validated['package_type'],
+                    'rov_type'      => $validated['rov_type'],
+                    'rate_response' => $result,
+                ]);
+            }
 
             return response()->json([
                 'success' => true,
                 'message' => 'Shipping rates fetched successfully.',
                 'data'    => $result['data'] ?? [],
             ]);
+
+        } catch (ConnectionException $exception) {
+
+            Log::warning('Shipmozo rate calculation connection error', [
+                'order_id' => $order->id,
+                'message'  => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to connect to Shipmozo. Please try again.',
+            ], 503);
 
         } catch (RuntimeException $exception) {
 
@@ -127,13 +209,20 @@ class ShipmozoController extends Controller
             'rov_type'     => ['required', 'in:ROV_OWNER,ROV_CARRIER'],
         ]);
 
-        if (! in_array($order->order_status, ['confirmed', 'processing'])) {
+        // Validate order status.
+        if (! in_array($order->order_status, [
+            'confirmed',
+            'processing',
+            'pending',
+            'shipping_cancelled',
+        ])) {
             return response()->json([
                 'success' => false,
-                'message' => 'Only confirmed or processing orders can be shipped.',
+                'message' => 'This order cannot be shipped in its current status.',
             ], 422);
         }
 
+        // Load order relationships.
         $order->load([
             'customer',
             'address',
@@ -166,6 +255,7 @@ class ShipmozoController extends Controller
             ], 422);
         }
 
+        // Validate HSN codes.
         foreach ($order->items as $item) {
             if (empty($item->hsn_code)) {
                 return response()->json([
@@ -175,6 +265,7 @@ class ShipmozoController extends Controller
             }
         }
 
+        // Get active Shipmozo shipping method.
         $shippingMethod = ShippingMethod::where('code', 'shipmozo')
             ->where('is_active', true)
             ->first();
@@ -186,18 +277,16 @@ class ShipmozoController extends Controller
             ], 422);
         }
 
-        // Generate a stable merchant order ID (maximum 20 characters).
-        $merchantOrderId = 'SDH' . str_pad(
-            (string) $order->id,
-            17,
-            '0',
-            STR_PAD_LEFT
-        );
+        // Generate a unique merchant order ID (20 characters).
+        $merchantOrderId = 'SDH'
+        . str_pad((string) $order->id, 10, '0', STR_PAD_LEFT)
+        . strtoupper(Str::random(7));
 
         $paymentType = strtolower($order->payment_method) === 'cod'
             ? 'COD'
             : 'PREPAID';
 
+        // Prepare product details.
         $productDetails = $order->items->map(function ($item) {
             return [
                 'name'             => $item->product_name,
@@ -210,9 +299,11 @@ class ShipmozoController extends Controller
         })->values()->all();
 
         $addressLineTwo = trim(
-            ($address->address_line2 ?? '') . ' ' . ($address->landmark ?? '')
+            ($address->address_line2 ?? '') . ' ' .
+            ($address->landmark ?? '')
         );
 
+        // Prepare Shipmozo push-order request.
         $requestData = [
             'order_id'                   => $merchantOrderId,
             'order_date'                 => $order->created_at->format('Y-m-d'),
@@ -231,6 +322,7 @@ class ShipmozoController extends Controller
             'product_detail'             => $productDetails,
 
             'payment_type'               => $paymentType,
+
             'weight'                     => (float) $validated['weight_g'],
             'length'                     => (float) $validated['length_cm'],
             'width'                      => (float) $validated['width_cm'],
@@ -244,38 +336,64 @@ class ShipmozoController extends Controller
             $requestData['cod_amount'] = (float) $order->total_amount;
         }
 
-        /*
-     * Create or lock the local shipment before calling Shipmozo.
-     * This prevents simultaneous requests from pushing the same order twice.
-     */
         try {
+
+            /*
+         * Create or retrieve the latest shipment attempt.
+         * Lock the order to prevent simultaneous pushes.
+         */
             $shipment = DB::transaction(function () use (
                 $order,
                 $shippingMethod,
                 $validated
             ) {
-                $shipment = Shipment::where('order_id', $order->id)
+
+                Order::whereKey($order->id)
                     ->lockForUpdate()
                     ->first();
 
-                if ($shipment && $shipment->external_order_id) {
-                    return $shipment;
+                $shipment = Shipment::where('order_id', $order->id)
+                    ->latest('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($shipment) {
+
+                    // Previous shipment was cancelled.
+                    // Create a completely new shipment attempt.
+                    if ($shipment->status === 'cancelled') {
+                        $shipment = null;
+                    }
+
+                    // A push is already in progress or its result is unknown.
+                    elseif (in_array($shipment->status, [
+                        'push_pending',
+                        'push_unknown',
+                    ])) {
+                        throw new \RuntimeException(
+                            'A Shipmozo push is already in progress or its result is unknown. Verify Shipmozo before retrying.'
+                        );
+                    }
+
+                    // Already successfully pushed.
+                    elseif (! empty($shipment->external_order_id)) {
+                        throw new \RuntimeException(
+                            'ALREADY_PUSHED:' . $shipment->external_order_id
+                        );
+                    }
                 }
 
-                if ($shipment && $shipment->status === 'push_pending') {
-                    return $shipment;
-                }
-
-                if ($shipment && $shipment->status === 'push_unknown') {
-                    return $shipment;
-                }
-
-                if ($shipment && $shipment->shipping_method_id != $shippingMethod->id) {
+                // Check shipping method.
+                if (
+                    $shipment &&
+                    $shipment->shipping_method_id != $shippingMethod->id
+                ) {
                     throw new \RuntimeException(
                         'This order already has a shipment with another shipping method.'
                     );
                 }
 
+                // Create new attempt or reuse a push_failed attempt.
                 if (! $shipment) {
                     $shipment           = new Shipment();
                     $shipment->order_id = $order->id;
@@ -291,60 +409,49 @@ class ShipmozoController extends Controller
                 $shipment->package_type = $validated['package_type'];
                 $shipment->rov_type     = $validated['rov_type'];
 
-                $shipment->status = 'push_pending';
+                $shipment->status         = 'push_pending';
+                $shipment->current_status = 'push_pending';
+
                 $shipment->save();
 
                 return $shipment;
             });
 
-            if ($shipment->external_order_id) {
-                return response()->json([
-                    'success'           => true,
-                    'message'           => 'This order has already been pushed to Shipmozo.',
-                    'external_order_id' => $shipment->external_order_id,
-                ]);
-            }
-
-            if ($shipment->status === 'push_pending' &&
-                empty($shipment->external_order_id)) {
-                // The current request may have just created it.
-                // Existing pending requests must not be submitted again.
-                if ($shipment->wasRecentlyCreated === false) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'A Shipmozo push is already in progress. Please check the shipment before retrying.',
-                    ], 409);
-                }
-            }
-
-            // Push the order to Shipmozo.
+            // Push order to Shipmozo.
             $result = $shipmozo->post('push-order', $requestData);
 
             $externalOrderId = $result['data']['order_id'] ?? null;
-            $referenceId     = $result['data']['refrence_id'] ?? null;
+
+            $referenceId = $result['data']['refrence_id'] ?? $result['data']['reference_id'] ?? null;
 
             if (! $externalOrderId) {
                 $shipment->update([
-                    'status'       => 'push_unknown',
-                    'api_response' => $result,
+                    'status'         => 'push_unknown',
+                    'current_status' => 'push_unknown',
+                    'api_response'   => $result,
+                    'notes'          => 'Shipmozo response did not contain an order ID. Verify the remote order.',
                 ]);
 
                 return response()->json([
                     'success' => false,
-                    'message' => 'Shipmozo response did not contain an order ID. Please verify the order in Shipmozo before retrying.',
+                    'message' => 'Shipmozo response did not contain an order ID. Verify the order in Shipmozo before retrying.',
                 ], 422);
             }
 
+            // Save successful Shipmozo response.
             $shipment->update([
                 'external_order_id'    => $externalOrderId,
                 'external_shipment_id' => $referenceId,
                 'api_response'         => $result,
                 'status'               => 'pending',
+                'current_status'       => 'pending',
+                'notes'                => null,
             ]);
 
             return response()->json([
                 'success'           => true,
                 'message'           => 'Order successfully pushed to Shipmozo.',
+                'shipment_id'       => $shipment->id,
                 'external_order_id' => $externalOrderId,
                 'reference_id'      => $referenceId,
             ]);
@@ -353,8 +460,9 @@ class ShipmozoController extends Controller
 
             if (isset($shipment)) {
                 $shipment->update([
-                    'status' => 'push_unknown',
-                    'notes'  => 'Shipmozo connection timed out. Verify the order in Shipmozo before retrying.',
+                    'status'         => 'push_unknown',
+                    'current_status' => 'push_unknown',
+                    'notes'          => 'Shipmozo connection failed. Verify the remote order before retrying.',
                 ]);
             }
 
@@ -370,21 +478,32 @@ class ShipmozoController extends Controller
 
         } catch (\RuntimeException $exception) {
 
-            if (isset($shipment) && ! $shipment->external_order_id) {
+            $message = $exception->getMessage();
+
+            if (str_starts_with($message, 'ALREADY_PUSHED:')) {
+                return response()->json([
+                    'success'           => true,
+                    'message'           => 'This order has already been pushed to Shipmozo.',
+                    'external_order_id' => substr($message, strlen('ALREADY_PUSHED:')),
+                ]);
+            }
+
+            if (isset($shipment) && empty($shipment->external_order_id)) {
                 $shipment->update([
-                    'status' => 'push_failed',
-                    'notes'  => $exception->getMessage(),
+                    'status'         => 'push_failed',
+                    'current_status' => 'push_failed',
+                    'notes'          => $message,
                 ]);
             }
 
             Log::warning('Shipmozo push order failed', [
                 'order_id' => $order->id,
-                'message'  => $exception->getMessage(),
+                'message'  => $message,
             ]);
 
             return response()->json([
                 'success' => false,
-                'message' => $exception->getMessage(),
+                'message' => $message,
             ], 422);
         }
     }
@@ -398,10 +517,12 @@ class ShipmozoController extends Controller
             'courier_id' => ['required', 'string', 'max:100'],
         ]);
 
+        // Always get the latest shipment attempt.
         $shipment = Shipment::where('order_id', $order->id)
             ->whereHas('shippingMethod', function ($query) {
                 $query->where('code', 'shipmozo');
             })
+            ->latest('id')
             ->first();
 
         if (! $shipment || empty($shipment->external_order_id)) {
@@ -411,48 +532,106 @@ class ShipmozoController extends Controller
             ], 422);
         }
 
-        if (! in_array($shipment->status, ['pending'])) {
+        if ($shipment->status !== 'pending') {
             return response()->json([
                 'success' => false,
-                'message' => 'This shipment is not available for courier assignment. Current status: ' . $shipment->status,
+                'message' => 'This shipment is not available for courier assignment. Current status: '
+                . $shipment->status,
             ], 422);
         }
 
+        Log::info('Shipmozo Assign Courier Debug', [
+            'laravel_order_id'  => $order->id,
+            'shipment_id'       => $shipment->id,
+            'external_order_id' => $shipment->external_order_id,
+            'shipment_status'   => $shipment->status,
+            'courier_id'        => $validated['courier_id'],
+        ]);
+
         try {
+
             $result = $shipmozo->post('assign-courier', [
                 'order_id'   => $shipment->external_order_id,
                 'courier_id' => $validated['courier_id'],
             ]);
 
+            $awbNumber   = data_get($result, 'data.awb_number');
+            $courierName = data_get($result, 'data.courier');
+
+            if (empty($awbNumber)) {
+                $shipment->update([
+                    'status'         => 'assign_unknown',
+                    'current_status' => 'assign_unknown',
+                    'api_response'   => array_merge(
+                        $shipment->api_response ?? [],
+                        ['assign_courier' => $result]
+                    ),
+                    'notes'          => 'AWB missing in assignment response. Verify Shipmozo before retrying.',
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'AWB was not returned. Verify the shipment in Shipmozo.',
+                ], 422);
+            }
+
             $apiResponse                   = $shipment->api_response ?? [];
             $apiResponse['assign_courier'] = $result;
 
-            $shipment->update([
-                'external_courier_id' => $validated['courier_id'],
-                'api_response'        => $apiResponse,
-                'status'              => 'assigned',
-            ]);
+            DB::transaction(function () use (
+                $shipment,
+                $order,
+                $validated,
+                $apiResponse,
+                $awbNumber,
+                $courierName
+            ) {
 
-            $order->update([
-                'order_status' => 'shipped',
-            ]);
+                $shipment->update([
+                    'external_courier_id' => $validated['courier_id'],
+                    'courier_name'        => $courierName,
+                    'awb_number'          => $awbNumber,
+                    'tracking_number'     => $awbNumber,
+                    'api_response'        => $apiResponse,
+                    'status'              => 'assigned',
+                    'current_status'      => 'assigned',
+                    'notes'               => null,
+                ]);
+
+                $order->update([
+                    'order_status' => 'shipped',
+                ]);
+
+                ShipmentHistory::create([
+                    'shipment_id' => $shipment->id,
+                    'action'      => 'courier_assigned',
+                    'old_value'   => 'pending',
+                    'new_value'   => 'assigned',
+                    'reason'      => 'Courier: ' . ($courierName ?? $validated['courier_id'])
+                    . ' | AWB: ' . $awbNumber,
+                    'changed_by'  => auth()->id(),
+                ]);
+            });
 
             return response()->json([
-                'success' => true,
-                'message' => 'Courier assigned successfully. Order status updated to shipped.',
-                'data'    => $result['data'] ?? [],
+                'success'     => true,
+                'message'     => 'Courier assigned successfully.',
+                'shipment_id' => $shipment->id,
+                'data'        => $result['data'] ?? [],
             ]);
 
         } catch (ConnectionException $exception) {
 
             $shipment->update([
-                'status' => 'assign_unknown',
-                'notes'  => 'Courier assignment connection failed. Verify the shipment in Shipmozo before retrying.',
+                'status'         => 'assign_unknown',
+                'current_status' => 'assign_unknown',
+                'notes'          => 'Courier assignment connection failed. Verify Shipmozo before retrying.',
             ]);
 
             Log::warning('Shipmozo courier assignment connection error', [
-                'order_id' => $order->id,
-                'message'  => $exception->getMessage(),
+                'order_id'    => $order->id,
+                'shipment_id' => $shipment->id,
+                'message'     => $exception->getMessage(),
             ]);
 
             return response()->json([
@@ -463,8 +642,9 @@ class ShipmozoController extends Controller
         } catch (RuntimeException $exception) {
 
             Log::warning('Shipmozo courier assignment failed', [
-                'order_id' => $order->id,
-                'message'  => $exception->getMessage(),
+                'order_id'    => $order->id,
+                'shipment_id' => $shipment->id,
+                'message'     => $exception->getMessage(),
             ]);
 
             return response()->json([
@@ -483,10 +663,12 @@ class ShipmozoController extends Controller
             'remarks' => ['required', 'string', 'max:1000'],
         ]);
 
+        // Always select the latest shipment attempt.
         $shipment = Shipment::where('order_id', $order->id)
             ->whereHas('shippingMethod', function ($query) {
                 $query->where('code', 'shipmozo');
             })
+            ->latest('id')
             ->first();
 
         if (! $shipment || empty($shipment->external_order_id)) {
@@ -494,6 +676,23 @@ class ShipmozoController extends Controller
                 'success' => false,
                 'message' => 'Shipmozo shipment not found.',
             ], 404);
+        }
+
+        // Prevent cancelling an already cancelled shipment.
+        if ($shipment->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Shipment is already cancelled. You can create a new shipment attempt.',
+            ], 422);
+        }
+
+        // Only eligible shipment statuses can be cancelled.
+        if (! in_array($shipment->status, ['pending', 'assigned'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Shipment cannot be cancelled in its current status: '
+                . $shipment->status,
+            ], 422);
         }
 
         $apiResponse = $shipment->api_response ?? [];
@@ -507,16 +706,10 @@ class ShipmozoController extends Controller
             ], 422);
         }
 
-        if ($shipment->status === 'cancelled') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Shipment is already cancelled.',
-            ], 422);
-        }
-
         $oldStatus = $shipment->status;
 
         try {
+
             $result = $shipmozo->post('cancel-order', [
                 'order_id'   => $shipment->external_order_id,
                 'awb_number' => $awbNumber,
@@ -526,21 +719,18 @@ class ShipmozoController extends Controller
 
             DB::transaction(function () use (
                 $shipment,
-                $order,
                 $oldStatus,
                 $validated,
                 $apiResponse,
                 $awbNumber
             ) {
-                $shipment->update([
-                    'awb_number'   => $awbNumber,
-                    'status'       => 'cancelled',
-                    'api_response' => $apiResponse,
-                    'notes'        => $validated['remarks'],
-                ]);
 
-                $order->update([
-                    'order_status' => 'shipping_cancelled',
+                $shipment->update([
+                    'awb_number'     => $awbNumber,
+                    'status'         => 'cancelled',
+                    'current_status' => 'cancelled',
+                    'api_response'   => $apiResponse,
+                    'notes'          => $validated['remarks'],
                 ]);
 
                 ShipmentHistory::create([
@@ -554,9 +744,11 @@ class ShipmozoController extends Controller
             });
 
             return response()->json([
-                'success' => true,
-                'message' => 'Shipmozo shipment cancelled successfully.',
-                'data'    => $result['data'] ?? [],
+                'success'     => true,
+                'message'     => 'Shipment cancelled successfully. You can now create a new shipment attempt.',
+                'shipment_id' => $shipment->id,
+                'awb_number'  => $awbNumber,
+                'data'        => $result['data'] ?? [],
             ]);
 
         } catch (ConnectionException $exception) {
@@ -567,8 +759,9 @@ class ShipmozoController extends Controller
                 $validated
             ) {
                 $shipment->update([
-                    'status' => 'cancel_unknown',
-                    'notes'  => 'Cancellation result unknown. Verify in Shipmozo dashboard.',
+                    'status'         => 'cancel_unknown',
+                    'current_status' => 'cancel_unknown',
+                    'notes'          => 'Cancellation result unknown. Verify in Shipmozo dashboard.',
                 ]);
 
                 ShipmentHistory::create([
@@ -582,7 +775,7 @@ class ShipmozoController extends Controller
                 ]);
             });
 
-            Log::warning('Shipmozo cancellation connection failed.', [
+            Log::warning('Shipmozo cancellation connection failed', [
                 'order_id'    => $order->id,
                 'shipment_id' => $shipment->id,
                 'error'       => $exception->getMessage(),
@@ -590,7 +783,7 @@ class ShipmozoController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Cancellation result is unknown. Verify the shipment in Shipmozo before retrying.',
+                'message' => 'Cancellation result is unknown. Verify Shipmozo before retrying.',
             ], 503);
 
         } catch (RuntimeException $exception) {
@@ -605,7 +798,7 @@ class ShipmozoController extends Controller
                 'changed_by'  => auth()->id(),
             ]);
 
-            Log::warning('Shipmozo cancellation failed.', [
+            Log::warning('Shipmozo cancellation failed', [
                 'order_id'    => $order->id,
                 'shipment_id' => $shipment->id,
                 'error'       => $exception->getMessage(),

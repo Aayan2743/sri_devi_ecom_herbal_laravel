@@ -22,10 +22,10 @@
        <div class="flex items-center gap-2">
 
 @if(
-    in_array($order->order_status, ['confirmed', 'processing', 'shipped']) &&
+    in_array($order->order_status, ['confirmed', 'processing', 'shipped' ,'pending']) &&
     (
         $order->shipments->isEmpty() ||
-        $order->shipments->first()->status === 'cancelled'
+        $order->shipments->first()->current_status == 'cancelled'
     )
 )
     <button type="button"
@@ -106,6 +106,7 @@
 
     {{-- Row 2 --}}
     @php
+        // $shipment = $order->shipments->first();
         $shipment = $order->shipments->first();
     @endphp
 
@@ -116,8 +117,16 @@
 
             @if($shipment)
                 <p class="font-semibold mt-2">
-                    {{ ucfirst(str_replace('_', ' ', $shipment->status)) }}
+                    {{ ucfirst(str_replace('_', ' ', $shipment->current_status)) }}
                 </p>
+
+                {{-- Courier Partner --}}
+<p class="text-sm text-gray-600 mt-2">
+    Courier Partner:
+    <span class="font-semibold text-gray-800">
+        {{ $shipment->courier_name ?? 'Not assigned' }}
+    </span>
+</p>
 
                 @if($shipment->awb_number)
                     <p class="text-sm text-gray-500 mt-1">

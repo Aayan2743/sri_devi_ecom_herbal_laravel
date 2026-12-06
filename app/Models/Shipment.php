@@ -29,6 +29,7 @@ class Shipment extends Model
         'awb_number',
         'courier_name',
         'status',
+        'current_status',
         'shipping_charge',
 
         // Shipment dates

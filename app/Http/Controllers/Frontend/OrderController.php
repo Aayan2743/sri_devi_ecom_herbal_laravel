@@ -238,8 +238,18 @@ class OrderController extends Controller
 
         // Clear cart only for COD at this stage.
         // Online payment cart will be cleared after verified payment.
+        // Clear session and database cart for COD orders.
         if ($validated['payment_method'] === 'cod') {
-            session()->forget('cart');
+
+            DB::transaction(function () use ($customer) {
+
+                $customer->cart()
+                    ->first()?->clearCart();
+
+                session()->forget('cart');
+                session()->forget('applied_coupon');
+
+            });
 
             return redirect()->route(
                 'customer.orders.confirmation',
@@ -265,5 +275,45 @@ class OrderController extends Controller
         return redirect()
             ->route('checkout.index')
             ->with('success', 'Your order has been created. Payment integration is pending.');
+    }
+
+    public function tracking(Order $order)
+    {
+        $customer = Auth::guard('customer')->user();
+
+        $order = $customer->orders()
+            ->whereKey($order->id)
+            ->with([
+                'shipments.shippingMethod',
+                'shipments.histories',
+            ])
+            ->firstOrFail();
+
+        $shipments = $order->shipments
+            ->sortByDesc('id')
+            ->values();
+
+        return view('frontend.account.orders.tracking', compact(
+            'order',
+            'shipments'
+        ));
+    }
+
+    public function show(Order $order)
+    {
+        $customer = Auth::guard('customer')->user();
+
+        $order = $customer->orders()
+            ->whereKey($order->id)
+            ->with([
+                'address',
+                'items.product',
+                'items.variant',
+                'payments',
+                'shipments.shippingMethod',
+            ])
+            ->firstOrFail();
+
+        return view('frontend.account.orders.show', compact('order'));
     }
 }

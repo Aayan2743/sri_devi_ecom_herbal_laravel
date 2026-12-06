@@ -71,6 +71,13 @@ class OrderController extends Controller
             'items.product',
             'items.variant',
             'payments',
+
+            'shipments' => function ($query) {
+                $query->with([
+                    'shippingMethod',
+                    'histories.changedBy',
+                ])->latest('id');
+            },
         ]);
 
         return view('admin.orders.show', compact('order'));

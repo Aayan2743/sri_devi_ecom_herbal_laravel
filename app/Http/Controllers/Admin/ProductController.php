@@ -101,6 +101,13 @@ class ProductController extends Controller
             'is_featured'       => $request->boolean('is_featured'),
             'is_active'         => $request->boolean('is_active'),
             'tax_inclusive'     => $request->boolean('tax_inclusive'),
+            'stock_quantity'    => $validated['product_type'] === 'simple'
+                ? (int) $validated['stock_quantity']
+                : 0,
+
+            'manage_stock'      => $validated['product_type'] === 'simple'
+                ? $request->boolean('manage_stock')
+                : false,
         ]);
         Cache::forget('home_categories_with_products');
         return redirect()
@@ -148,6 +155,14 @@ class ProductController extends Controller
             'is_featured'       => $request->boolean('is_featured'),
             'is_active'         => $request->boolean('is_active'),
             'tax_inclusive'     => $request->boolean('tax_inclusive'),
+
+            'stock_quantity'    => $validated['product_type'] === 'simple'
+                ? (int) $validated['stock_quantity']
+                : 0,
+
+            'manage_stock'      => $validated['product_type'] === 'simple'
+                ? $request->boolean('manage_stock')
+                : false,
         ]);
         Cache::forget('home_categories_with_products');
         return redirect()
@@ -193,6 +208,18 @@ class ProductController extends Controller
                 'nullable',
                 'integer',
                 'exists:categories,id',
+            ],
+
+            'stock_quantity'    => [
+                'required_if:product_type,simple',
+                'nullable',
+                'integer',
+                'min:0',
+            ],
+
+            'manage_stock'      => [
+                'nullable',
+                'boolean',
             ],
 
             'brand_id'          => [

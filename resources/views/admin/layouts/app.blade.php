@@ -139,7 +139,11 @@
                 </button>
 
                 <div id="customers" class="submenu hidden pl-9 space-y-1">
-                    <a href="#" class="submenu-link">All Customers</a>
+                   
+    <a href="{{ route('admin.customers.index') }}"
+       class="submenu-link {{ request()->routeIs('admin.customers.*') ? 'active' : '' }}">
+        All Customers
+    </a>
                     <a href="#" class="submenu-link">Addresses</a>
                     <a href="#" class="submenu-link">Affiliate Marketers</a>
                     <a href="#" class="submenu-link">Telecallers</a>

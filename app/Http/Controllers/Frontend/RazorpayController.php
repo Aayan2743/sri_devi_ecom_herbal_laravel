@@ -68,9 +68,9 @@ class RazorpayController extends Controller
         }
     }
 
-    /**
-     * Verify Razorpay payment.
-     */
+/**
+ * Verify Razorpay payment.
+ */
     public function verifyPayment(Request $request)
     {
         $validated = $request->validate([
@@ -88,30 +88,41 @@ class RazorpayController extends Controller
             ->whereHas('order', function ($query) use ($customer) {
                 $query->where('customer_id', $customer->id);
             })
-            ->with('order')
+            ->with('order.items')
             ->firstOrFail();
 
         try {
+
+            // Verify Razorpay signature.
             $this->razorpay->verifyPayment([
                 'razorpay_order_id'   => $validated['razorpay_order_id'],
                 'razorpay_payment_id' => $validated['razorpay_payment_id'],
                 'razorpay_signature'  => $validated['razorpay_signature'],
             ]);
 
-            DB::transaction(function () use ($payment, $validated) {
+            $order = $payment->order;
+
+            // Process payment and database cart in one transaction.
+            $paymentProcessed = DB::transaction(function () use (
+                $payment,
+                $validated,
+                $order
+            ) {
 
                 $lockedPayment = Payment::query()
                     ->whereKey($payment->id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
+                // Prevent duplicate payment processing.
                 if ($lockedPayment->status !== 'pending') {
-                    return;
+                    return false;
                 }
 
-                $order = Order::query()
+                $lockedOrder = Order::query()
                     ->whereKey($lockedPayment->order_id)
                     ->lockForUpdate()
+                    ->with('items')
                     ->firstOrFail();
 
                 $lockedPayment->update([
@@ -121,23 +132,89 @@ class RazorpayController extends Controller
                     'paid_at'            => now(),
                 ]);
 
-                $order->update([
+                $lockedOrder->update([
                     'payment_status' => 'paid',
                     'order_status'   => 'confirmed',
                 ]);
+
+                // Remove only the quantities purchased.
+                $databaseCart = Auth::guard('customer')
+                    ->user()
+                    ->cart()
+                    ->first();
+
+                if ($databaseCart) {
+
+                    foreach ($lockedOrder->items as $orderItem) {
+
+                        $cartItem = $databaseCart->items()
+                            ->where('product_id', $orderItem->product_id)
+                            ->where(
+                                'product_variant_id',
+                                $orderItem->product_variant_id
+                            )
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (! $cartItem) {
+                            continue;
+                        }
+
+                        $remainingQuantity = $cartItem->quantity
+                         - $orderItem->quantity;
+
+                        if ($remainingQuantity <= 0) {
+                            $cartItem->delete();
+                        } else {
+                            $cartItem->update([
+                                'quantity' => $remainingQuantity,
+                            ]);
+                        }
+                    }
+                }
+
+                return true;
+
             });
 
-            session()->forget('cart');
+            // Update session only after successful payment processing.
+            if ($paymentProcessed) {
+
+                $cart = session()->get('cart', []);
+
+                foreach ($order->items as $orderItem) {
+
+                    $key = $orderItem->product_id . '_'
+                        . ($orderItem->product_variant_id ?? 'simple');
+
+                    if (! isset($cart[$key])) {
+                        continue;
+                    }
+
+                    $remainingQuantity = $cart[$key]['quantity']
+                     - $orderItem->quantity;
+
+                    if ($remainingQuantity <= 0) {
+                        unset($cart[$key]);
+                    } else {
+                        $cart[$key]['quantity'] = $remainingQuantity;
+                    }
+                }
+
+                session()->put('cart', $cart);
+                session()->forget('applied_coupon');
+            }
 
             return response()->json([
                 'success'      => true,
                 'redirect_url' => route(
                     'customer.orders.confirmation',
-                    ['orderNumber' => $payment->order->order_number]
+                    ['orderNumber' => $order->order_number]
                 ),
             ]);
 
         } catch (Throwable $e) {
+
             report($e);
 
             return response()->json([

@@ -115,7 +115,18 @@ class HomeController extends Controller
                 ->get();
         });
 
-        return view('frontend.home', compact('banners', 'categories'));
+        $wishlistProductIds = [];
+
+        if (auth('customer')->check()) {
+            $wishlistProductIds = auth('customer')->user()
+                ->wishlist()
+                ->with('items:id,wishlist_id,product_id')
+                ->first()?->items
+                ->pluck('product_id')
+                ->all() ?? [];
+        }
+
+        return view('frontend.home', compact('banners', 'categories', 'wishlistProductIds'));
     }
 
 }

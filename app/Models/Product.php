@@ -26,18 +26,22 @@ class Product extends Model
         'is_featured',
         'is_active',
         'sort_order',
+        'stock_quantity',
+        'manage_stock',
     ];
 
     protected function casts(): array
     {
         return [
-            'price'         => 'decimal:2',
-            'sale_price'    => 'decimal:2',
-            'tax_rate'      => 'decimal:2',
-            'tax_inclusive' => 'boolean',
-            'is_featured'   => 'boolean',
-            'is_active'     => 'boolean',
-            'sort_order'    => 'integer',
+            'price'          => 'decimal:2',
+            'sale_price'     => 'decimal:2',
+            'tax_rate'       => 'decimal:2',
+            'tax_inclusive'  => 'boolean',
+            'is_featured'    => 'boolean',
+            'is_active'      => 'boolean',
+            'sort_order'     => 'integer',
+            'stock_quantity' => 'integer',
+            'manage_stock'   => 'boolean',
         ];
     }
 

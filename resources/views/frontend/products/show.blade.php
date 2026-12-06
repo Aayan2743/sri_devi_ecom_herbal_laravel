@@ -171,50 +171,58 @@
             </div>
 
             <!-- Variable Product Selection -->
-            @if($product->product_type === 'variable')
+           {{-- Simple Product Stock --}}
+@if($product->product_type === 'simple')
+    <div class="mt-4" id="simpleStock">
 
-                <div class="mt-7">
+        @if(!$product->manage_stock)
+            <p class="text-sm font-semibold text-green-700">
+                ✓ Available
+            </p>
 
-                    <label class="block text-sm font-semibold text-gray-700 mb-3">
-                        Select Product Variation
-                    </label>
+        @elseif($product->stock_quantity > 0)
+            <p class="text-sm font-semibold text-green-700">
+                ✓ {{ $product->stock_quantity }} units available
+            </p>
 
-                    <select
-                        id="productVariant"
-                        class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 focus:outline-none">
+        @else
+            <p class="text-sm font-semibold text-red-600">
+                Out of Stock
+            </p>
+        @endif
 
-                        @forelse($product->variants as $variant)
+    </div>
+@endif
 
-                            <option
-                                value="{{ $variant->id }}"
-                                data-price="{{ $variant->price }}"
-                                data-sale-price="{{ $variant->sale_price ?? '' }}"
-                                data-stock="{{ $variant->manage_stock ? $variant->stock_quantity : '' }}"
-                                {{ $loop->first ? 'selected' : '' }}>
+{{-- Variable Product Selection --}}
+@if($product->product_type === 'variable')
+    <div class="mt-6">
+        <label for="productVariant"
+               class="block text-sm font-semibold text-gray-700 mb-2">
+            Select Variation
+        </label>
 
-                                {{ $variant->name }}
-                                - ₹{{ number_format(
-                                    $variant->sale_price > 0 && $variant->sale_price < $variant->price
-                                        ? $variant->sale_price
-                                        : $variant->price,
-                                    2
-                                ) }}
+        <select id="productVariant"
+                class="w-full border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-green-700">
 
-                            </option>
+            @forelse($product->variants->where('is_active', true) as $variant)
+                <option
+                    value="{{ $variant->id }}"
+                    data-price="{{ $variant->price }}"
+                    data-sale-price="{{ $variant->sale_price ?? '' }}"
+                    data-stock-managed="{{ $variant->manage_stock ? '1' : '0' }}"
+                    data-stock="{{ $variant->stock_quantity }}">
 
-                        @empty
+                    {{ $variant->name }}
+                </option>
+            @empty
+                <option value="">No variations available</option>
+            @endforelse
+        </select>
 
-                            <option value="">No variations available</option>
-
-                        @endforelse
-
-                    </select>
-
-                    <p id="variantStock" class="text-sm text-gray-500 mt-3"></p>
-
-                </div>
-
-            @endif
+        <p id="variantStock" class="text-sm text-gray-500 mt-3"></p>
+    </div>
+@endif
 
             <!-- Quantity -->
             <div class="mt-7">
@@ -251,7 +259,7 @@
 
             <!-- Add To Cart -->
           <div class="mt-8">
-    <form action="{{ route('cart.add') }}" method="POST">
+    <form id="addToCartForm" action="{{ route('cart.add') }}" method="POST">
         @csrf
 
         <input type="hidden" name="product_id" value="{{ $product->id }}">
@@ -271,6 +279,20 @@
             Add To Cart
         </button>
     </form>
+
+    <div id="cartMessage" class="hidden mt-3 p-3 rounded-lg text-sm"></div>
+
+    @if($errors->has('quantity'))
+    <div class="mt-3 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+        {{ $errors->first('quantity') }}
+    </div>
+@endif
+
+@if($errors->has('variant_id'))
+    <div class="mt-3 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+        {{ $errors->first('variant_id') }}
+    </div>
+@endif
             </div>
 
             <!-- Benefits -->
@@ -419,6 +441,74 @@
     const selectedVariantId = document.getElementById('selectedVariantId');
 const productQuantity = document.getElementById('productQuantity');
 const cartQuantity = document.getElementById('cartQuantity');
+const addToCartForm = document.getElementById('addToCartForm');
+
+if (addToCartForm) {
+    addToCartForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+
+        const button = this.querySelector('button[type="submit"]');
+        const messageBox = document.getElementById('cartMessage');
+
+        const originalText = button.textContent;
+
+        button.disabled = true;
+        button.textContent = 'Adding...';
+
+        messageBox.classList.add('hidden');
+
+        try {
+            const response = await fetch(this.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new FormData(this)
+            });
+
+            const data = await response.json();
+
+            messageBox.classList.remove('hidden');
+
+            if (!response.ok || !data.success) {
+                messageBox.className =
+                    'mt-3 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200';
+
+                messageBox.textContent =
+                    data.message || 'Unable to add product to cart.';
+            } else {
+                messageBox.className =
+                    'mt-3 p-3 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200';
+
+                messageBox.textContent = data.message;
+
+                // Update cart count wherever data-cart-count is used
+               document.querySelectorAll('[data-cart-count]').forEach(element => {
+    element.textContent = data.cart_count;
+
+    if (data.cart_count > 0) {
+        element.classList.remove('hidden');
+        element.classList.add('flex');
+    } else {
+        element.classList.remove('flex');
+        element.classList.add('hidden');
+    }
+});
+            }
+
+        } catch (error) {
+            messageBox.classList.remove('hidden');
+            messageBox.className =
+                'mt-3 p-3 rounded-lg text-sm bg-red-50 text-red-700';
+
+            messageBox.textContent = 'Something went wrong. Please try again.';
+        } finally {
+            button.disabled = false;
+            button.textContent = originalText;
+        }
+    });
+}
 
     if (variantSelect) {
         variantSelect.addEventListener('change', function () {
@@ -447,13 +537,24 @@ const cartQuantity = document.getElementById('cartQuantity');
             }
 
             const stockElement = document.getElementById('variantStock');
+if (selected.dataset.stockManaged === '1') {
 
-            if (selected.dataset.stock !== '') {
-                stockElement.textContent =
-                    'Available stock: ' + selected.dataset.stock;
-            } else {
-                stockElement.textContent = '';
-            }
+    const stock = parseInt(selected.dataset.stock) || 0;
+
+    if (stock > 0) {
+        stockElement.textContent = '✓ ' + stock + ' units available';
+        stockElement.className = 'text-sm text-green-700 font-semibold mt-3';
+    } else {
+        stockElement.textContent = 'Out of Stock';
+        stockElement.className = 'text-sm text-red-600 font-semibold mt-3';
+    }
+
+} else {
+
+    stockElement.textContent = '✓ Available';
+    stockElement.className = 'text-sm text-green-700 font-semibold mt-3';
+
+}
         });
 
         variantSelect.dispatchEvent(new Event('change'));

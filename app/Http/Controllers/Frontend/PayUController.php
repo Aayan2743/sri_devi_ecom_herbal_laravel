@@ -69,7 +69,7 @@ class PayUController extends Controller
         ]);
     }
 
-    public function response(Request $request, PayUService $payUService)
+    public function response_old(Request $request, PayUService $payUService)
     {
         $response = $request->all();
 
@@ -202,6 +202,213 @@ class PayUController extends Controller
         }
 
         return redirect()->route('checkout.index')
+            ->with('error', 'PayU payment failed. Please try again.');
+    }
+
+    public function response(Request $request, PayUService $payUService)
+    {
+        $response = $request->all();
+
+        \Log::info('PAYU CALLBACK SESSION', [
+            'session_id'              => session()->getId(),
+            'customer_id'             => Auth::guard('customer')->id(),
+            'authenticated'           => Auth::guard('customer')->check(),
+            'session_cookie_received' => $request->hasCookie(config('session.cookie')),
+        ]);
+
+        // Verify PayU response hash.
+        if (! $payUService->verifyResponseHash($response)) {
+            abort(403, 'Invalid PayU payment response.');
+        }
+
+        // Verify merchant key.
+        if (! hash_equals(
+            (string) config('services.payu.key'),
+            (string) ($response['key'] ?? '')
+        )) {
+            abort(403, 'Invalid PayU merchant key.');
+        }
+
+        // Find payment.
+        $payment = \App\Models\Payment::query()
+            ->where('payment_gateway', 'payu')
+            ->where('gateway_order_id', $response['txnid'] ?? '')
+            ->with('order.items')
+            ->firstOrFail();
+
+        $order = $payment->order;
+
+        // Verify order reference, order ID and amount.
+        $expectedAmount = number_format(
+            (float) $payment->amount,
+            2,
+            '.',
+            ''
+        );
+
+        $receivedAmount = number_format(
+            (float) ($response['amount'] ?? 0),
+            2,
+            '.',
+            ''
+        );
+
+        if (
+            ($response['udf1'] ?? '') !== $order->order_number ||
+            ($response['udf2'] ?? '') !== (string) $order->id ||
+            $expectedAmount !== $receivedAmount
+        ) {
+            abort(403, 'Payment details do not match.');
+        }
+
+        $isSuccessful = strtolower($response['status'] ?? '') === 'success';
+
+        // Process payment and database cart atomically.
+        $result = DB::transaction(function () use (
+            $payment,
+            $order,
+            $response,
+            $isSuccessful
+        ) {
+
+            $lockedPayment = \App\Models\Payment::query()
+                ->whereKey($payment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Prevent duplicate payment processing.
+            if ($lockedPayment->status !== 'pending') {
+                return [
+                    'processed'  => false,
+                    'successful' => $lockedPayment->status === 'success',
+                ];
+            }
+
+            $lockedOrder = Order::query()
+                ->whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedPayment->update([
+                'status'             => $isSuccessful ? 'success' : 'failed',
+                'transaction_id'     => $response['mihpayid'] ?? null,
+                'gateway_payment_id' => $response['mihpayid'] ?? null,
+                'gateway_response'   => $response,
+                'paid_at'            => $isSuccessful ? now() : null,
+                'failure_reason'     => $isSuccessful
+                    ? null
+                    : ($response['error_Message'] ?? 'PayU payment failed.'),
+            ]);
+
+            if (! $isSuccessful) {
+                return [
+                    'processed'  => true,
+                    'successful' => false,
+                ];
+            }
+
+            // Confirm order.
+            $lockedOrder->update([
+                'payment_status' => 'paid',
+                'order_status'   => 'confirmed',
+            ]);
+
+            /*
+         * Remove only purchased quantities from the customer's
+         * persistent database cart.
+         *
+         * Use order.customer_id because PayU callback may not
+         * have an authenticated customer session.
+         */
+            $databaseCart = \App\Models\Cart::query()
+                ->where('customer_id', $lockedOrder->customer_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($databaseCart) {
+
+                $orderItems = $lockedOrder->items()->get();
+
+                foreach ($orderItems as $orderItem) {
+
+                    $cartItem = $databaseCart->items()
+                        ->where('product_id', $orderItem->product_id)
+                        ->where(
+                            'product_variant_id',
+                            $orderItem->product_variant_id
+                        )
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $cartItem) {
+                        continue;
+                    }
+
+                    $remainingQuantity = $cartItem->quantity
+                     - $orderItem->quantity;
+
+                    if ($remainingQuantity <= 0) {
+                        $cartItem->delete();
+                    } else {
+                        $cartItem->update([
+                            'quantity' => $remainingQuantity,
+                        ]);
+                    }
+                }
+            }
+
+            return [
+                'processed'  => true,
+                'successful' => true,
+            ];
+        });
+
+        /*
+     * Update session cart only if this callback actually
+     * processed the payment and the customer session matches.
+     */
+        if (
+            $result['processed'] &&
+            $result['successful'] &&
+            Auth::guard('customer')->id() == $order->customer_id
+        ) {
+
+            $cart = session()->get('cart', []);
+
+            foreach ($order->items as $orderItem) {
+
+                $key = $orderItem->product_id . '_'
+                    . ($orderItem->product_variant_id ?? 'simple');
+
+                if (! isset($cart[$key])) {
+                    continue;
+                }
+
+                $remainingQuantity = $cart[$key]['quantity']
+                 - $orderItem->quantity;
+
+                if ($remainingQuantity <= 0) {
+                    unset($cart[$key]);
+                } else {
+                    $cart[$key]['quantity'] = $remainingQuantity;
+                }
+            }
+
+            session()->put('cart', $cart);
+            session()->forget('applied_coupon');
+        }
+
+        // Successful payment, including duplicate successful callbacks.
+        if ($result['successful']) {
+
+            return redirect()->route(
+                'payu.result',
+                $order->order_number
+            )->with('success', 'Payment completed successfully.');
+        }
+
+        return redirect()
+            ->route('checkout.index')
             ->with('error', 'PayU payment failed. Please try again.');
     }
 

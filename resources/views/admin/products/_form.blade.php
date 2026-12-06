@@ -167,7 +167,56 @@
         </div>
     </div>
 
-    {{-- Descriptions --}}
+
+{{-- Inventory Management --}}
+<div id="simpleInventoryFields" class="rounded-xl border bg-white p-5 space-y-4">
+
+    <div>
+        <h3 class="font-semibold text-gray-800">Inventory Management</h3>
+        <p class="mt-1 text-sm text-gray-500">
+            Manage stock availability for this simple product.
+        </p>
+    </div>
+
+    <label class="flex items-center gap-2 text-sm font-medium">
+        <input
+            type="checkbox"
+            name="manage_stock"
+            id="manageStock"
+            value="1"
+            @checked(old('manage_stock', $product->manage_stock ?? true))
+            class="accent-green-700"
+        >
+        Enable stock management
+    </label>
+
+    <div id="stockQuantityField">
+        <label class="mb-1 block text-sm font-medium">
+            Stock Quantity *
+        </label>
+
+        <input
+            type="number"
+            name="stock_quantity"
+            id="stockQuantity"
+            min="0"
+            step="1"
+            value="{{ old('stock_quantity', $product->stock_quantity ?? 0) }}"
+            required
+            class="w-full rounded-lg border px-4 py-2.5"
+        >
+
+        @error('stock_quantity')
+            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+        @enderror
+
+        <p class="mt-1 text-xs text-gray-400">
+            Enter the available quantity. Stock is not checked when stock management is disabled.
+        </p>
+    </div>
+
+</div>
+
    
 {{-- Rich Text Descriptions --}}
 <div class="rounded-xl border bg-white p-5 space-y-5">
@@ -352,6 +401,29 @@ document.addEventListener('DOMContentLoaded', function () {
     const typeSelect = document.getElementById('productType');
     const priceFields = document.getElementById('simplePriceFields');
     const priceInput = document.getElementById('productPrice');
+
+     const manageStock = document.getElementById('manageStock');
+    const stockQuantity = document.getElementById('stockQuantity');
+
+
+       function toggleProductFields() {
+
+        const isSimple = typeSelect.value === 'simple';
+
+        priceFields.classList.toggle('hidden', !isSimple);
+        inventoryFields.classList.toggle('hidden', !isSimple);
+
+        priceInput.required = isSimple;
+        stockQuantity.required = isSimple;
+
+        manageStock.disabled = !isSimple;
+        stockQuantity.disabled = !isSimple;
+    }
+
+    typeSelect.addEventListener('change', toggleProductFields);
+
+    toggleProductFields();
+});
 
     function togglePriceFields() {
         const isSimple = typeSelect.value === 'simple';

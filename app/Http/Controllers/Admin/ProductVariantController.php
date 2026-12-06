@@ -80,6 +80,7 @@ class ProductVariantController extends Controller
             'price'              => ['required', 'numeric', 'min:0'],
             'sale_price'         => ['nullable', 'numeric', 'min:0', 'lte:price'],
             'stock_quantity'     => ['required', 'integer', 'min:0'],
+            'manage_stock'       => ['nullable', 'boolean'],
             'sort_order'         => ['nullable', 'integer', 'min:0'],
             'attribute_values'   => ['required', 'array', 'min:1'],
             'attribute_values.*' => ['required', 'integer', 'distinct', 'exists:attribute_values,id'],
@@ -112,14 +113,14 @@ class ProductVariantController extends Controller
             ])->withInput();
         }
 
-        DB::transaction(function () use ($product, $validated, $values) {
+        DB::transaction(function () use ($product, $validated, $values, $request) {
             $variant = $product->variants()->create([
                 'name'           => $validated['name'] ?: null,
                 'sku'            => $validated['sku'] ?: null,
                 'price'          => $validated['price'],
                 'sale_price'     => $validated['sale_price'] ?: null,
                 'stock_quantity' => $validated['stock_quantity'],
-                'manage_stock'   => true,
+                'manage_stock'   => $request->boolean('manage_stock'),
                 'sort_order'     => $validated['sort_order'] ?? 0,
                 'is_active'      => true,
             ]);
@@ -156,6 +157,7 @@ class ProductVariantController extends Controller
             'price'              => ['required', 'numeric', 'min:0'],
             'sale_price'         => ['nullable', 'numeric', 'min:0', 'lte:price'],
             'stock_quantity'     => ['required', 'integer', 'min:0'],
+            'manage_stock'       => ['nullable', 'boolean'],
             'sort_order'         => ['nullable', 'integer', 'min:0'],
             'attribute_values'   => ['required', 'array', 'min:1'],
             'attribute_values.*' => ['required', 'integer', 'distinct', 'exists:attribute_values,id'],
@@ -181,13 +183,14 @@ class ProductVariantController extends Controller
             ])->withInput();
         }
 
-        DB::transaction(function () use ($variant, $validated, $values) {
+        DB::transaction(function () use ($variant, $validated, $values, $request) {
             $variant->update([
                 'name'           => $validated['name'] ?: null,
                 'sku'            => $validated['sku'] ?: null,
                 'price'          => $validated['price'],
                 'sale_price'     => $validated['sale_price'] ?: null,
                 'stock_quantity' => $validated['stock_quantity'],
+                'manage_stock'   => $request->boolean('manage_stock'),
                 'sort_order'     => $validated['sort_order'] ?? 0,
             ]);
 

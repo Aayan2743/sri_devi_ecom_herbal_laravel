@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\CouponUsageController;
+use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
@@ -15,7 +16,9 @@ use App\Http\Controllers\Admin\ShipmentController;
 use App\Http\Controllers\Admin\ShipmentHistoryController;
 use App\Http\Controllers\Admin\ShipmozoController;
 use App\Http\Controllers\Admin\ShippingMethodController;
+use App\Http\Controllers\Admin\TelecallerController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\Customer\WishlistController;
 use App\Http\Controllers\Frontend\AddressController;
 use App\Http\Controllers\Frontend\CheckoutController;
 use App\Http\Controllers\Frontend\CustomerAccountController;
@@ -28,12 +31,20 @@ use App\Http\Controllers\Frontend\OrderController;
 use App\Http\Controllers\Frontend\PayUController;
 use App\Http\Controllers\Frontend\ProductControllers;
 use App\Http\Controllers\Frontend\RazorpayController;
+use App\Http\Controllers\Telecaller\AuthController as TelecallerAuthController;
+
+/*
+|--------------------------------------------------------------------------
+| Frontend Routes
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/', [HomeController::class, 'index'])
     ->name('home');
 
 Route::get('/categories', [CategoryController::class, 'all_categories'])
     ->name('categories.index');
+
 Route::get('/category/{slug}', [CategoryController::class, 'show'])
     ->name('category.show');
 
@@ -59,23 +70,41 @@ Route::get('/demo-product', function () {
     return view('frontend.products.show');
 })->name('demo.product');
 
-Route::post('/cart/add', [CartController::class, 'add'])->name('cart.add');
-Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
-Route::patch('/cart/update', [CartController::class, 'update'])->name('cart.update');
+/*
+|--------------------------------------------------------------------------
+| Cart Routes
+|--------------------------------------------------------------------------
+*/
+
+Route::post('/cart/add', [CartController::class, 'add'])
+    ->name('cart.add');
+
+Route::get('/cart', [CartController::class, 'index'])
+    ->name('cart.index');
+
+Route::patch('/cart/update', [CartController::class, 'update'])
+    ->name('cart.update');
+
 Route::patch('/cart/update/{key}', [CartController::class, 'update'])
     ->name('cart.update');
-Route::delete('/cart/remove/{key}', [CartController::class, 'remove'])->name('cart.remove');
+
+Route::delete('/cart/remove/{key}', [CartController::class, 'remove'])
+    ->name('cart.remove');
+
+/*
+|--------------------------------------------------------------------------
+| Customer Guest Routes
+|--------------------------------------------------------------------------
+*/
 
 Route::middleware('guest:customer')->group(function () {
 
-    // Registration
     Route::get('/register', [CustomerAuthController::class, 'showRegister'])
         ->name('customer.register');
 
     Route::post('/register', [CustomerAuthController::class, 'register'])
         ->name('customer.register.submit');
 
-    // Login
     Route::get('/login', [CustomerAuthController::class, 'showLogin'])
         ->name('customer.login');
 
@@ -84,10 +113,17 @@ Route::middleware('guest:customer')->group(function () {
 
 });
 
+/*
+|--------------------------------------------------------------------------
+| Customer Authenticated Routes
+|--------------------------------------------------------------------------
+*/
+
 Route::middleware('auth:customer')->group(function () {
 
     Route::get('/my-account', [CustomerProfileController::class, 'index'])
         ->name('customer.profile');
+
     Route::get('/checkout', [CheckoutController::class, 'index'])
         ->name('checkout.index');
 
@@ -99,15 +135,24 @@ Route::middleware('auth:customer')->group(function () {
 
     Route::post('/checkout/place-order', [OrderController::class, 'store'])
         ->name('checkout.place-order');
+
     Route::get('/my-account/orders/{orderNumber}', [OrderConfirmationController::class, 'show'])
         ->name('customer.orders.confirmation');
+
+    // Wishlist
+    Route::post('/wishlist/{product}', [WishlistController::class, 'store'])
+        ->name('wishlist.store');
+
+    Route::delete('/wishlist/{product}', [WishlistController::class, 'destroy'])
+        ->name('wishlist.destroy');
+
+    // Razorpay
 
     Route::post('/razorpay/create/{orderNumber}', [
         RazorpayController::class,
         'createOrder',
     ])->name('razorpay.create');
 
-    // Verify Razorpay payment
     Route::post('/razorpay/verify', [
         RazorpayController::class,
         'verifyPayment',
@@ -118,49 +163,92 @@ Route::middleware('auth:customer')->group(function () {
         'showPaymentPage',
     ])->name('razorpay.pay');
 
+    // PayU
+
     Route::get('/payu/pay/{orderNumber}', [PayUController::class, 'pay'])
         ->name('payu.pay');
 
 });
 
-Route::middleware('auth:customer')->prefix('my-account')->name('customer.')->group(function () {
+/*
+|--------------------------------------------------------------------------
+| Customer Account Routes
+|--------------------------------------------------------------------------
+*/
 
-    Route::get('/addresses', [AddressController::class, 'index'])
-        ->name('addresses.index');
+Route::middleware('auth:customer')
+    ->prefix('my-account')
+    ->name('customer.')
+    ->group(function () {
 
-    Route::post('/addresses', [AddressController::class, 'store'])
-        ->name('addresses.store');
+        // Addresses
 
-    Route::put('/addresses/{id}', [AddressController::class, 'update'])
-        ->name('addresses.update');
+        Route::get('/addresses', [AddressController::class, 'index'])
+            ->name('addresses.index');
 
-    Route::delete('/addresses/{id}', [AddressController::class, 'destroy'])
-        ->name('addresses.destroy');
+        Route::post('/addresses', [AddressController::class, 'store'])
+            ->name('addresses.store');
 
-    Route::patch('/addresses/{id}/default', [AddressController::class, 'setDefault'])
-        ->name('addresses.default');
+        Route::put('/addresses/{id}', [AddressController::class, 'update'])
+            ->name('addresses.update');
 
-    Route::get('/orders', [
-        CustomerOrderController::class,
-        'index',
-    ])->name('orders.index');
+        Route::delete('/addresses/{id}', [AddressController::class, 'destroy'])
+            ->name('addresses.destroy');
 
-    Route::get('/my-account/details', [
-        CustomerAccountController::class,
-        'edit',
-    ])->name('account.edit');
+        Route::patch('/addresses/{id}/default', [AddressController::class, 'setDefault'])
+            ->name('addresses.default');
 
-    Route::put('/my-account/details', [
-        CustomerAccountController::class,
-        'updateProfile',
-    ])->name('account.update');
+        // Orders
 
-    Route::put('/my-account/password', [
-        CustomerAccountController::class,
-        'updatePassword',
-    ])->name('account.password.update');
+        Route::get('/orders', [
+            CustomerOrderController::class,
+            'index',
+        ])->name('orders.index');
 
-});
+        Route::get('/my-orders/{order}/tracking', [
+            CustomerOrderController::class,
+            'tracking',
+        ])->name('orders.tracking');
+
+        Route::get('/my-orders/{order}', [
+            CustomerOrderController::class,
+            'show',
+        ])->name('orders.show');
+
+        // Customer Account Details
+
+        Route::get('/my-account/details', [
+            CustomerAccountController::class,
+            'edit',
+        ])->name('account.edit');
+
+        Route::put('/my-account/details', [
+            CustomerAccountController::class,
+            'updateProfile',
+        ])->name('account.update');
+
+        Route::put('/my-account/password', [
+            CustomerAccountController::class,
+            'updatePassword',
+        ])->name('account.password.update');
+
+        // Wishlist Routes
+        Route::post('/wishlist/{product}', [WishlistController::class, 'store'])
+            ->name('wishlist.store');
+
+        Route::delete('/wishlist/{product}', [WishlistController::class, 'destroy'])
+            ->name('wishlist.destroy');
+
+        Route::get('/wishlist', [WishlistController::class, 'index'])
+            ->name('wishlist.index');
+
+    });
+
+/*
+|--------------------------------------------------------------------------
+| PayU Public Response Routes
+|--------------------------------------------------------------------------
+*/
 
 Route::post('/payu/response', [PayUController::class, 'response'])
     ->name('payu.response');
@@ -168,214 +256,325 @@ Route::post('/payu/response', [PayUController::class, 'response'])
 Route::get('/payu/result/{orderNumber}', [PayUController::class, 'result'])
     ->name('payu.result');
 
-// Customer Logout
+/*
+|--------------------------------------------------------------------------
+| Customer Logout
+|--------------------------------------------------------------------------
+*/
+
 Route::post('/logout', [CustomerAuthController::class, 'logout'])
     ->middleware('auth:customer')
     ->name('customer.logout');
 
-Route::prefix('admin')->name('admin.')->group(function () {
+/*
+|--------------------------------------------------------------------------
+| Admin Routes
+|--------------------------------------------------------------------------
+*/
 
-    // Admin login
-    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::prefix('admin')
+    ->name('admin.')
+    ->group(function () {
 
-    // Protected admin pages
-    Route::middleware('admin')->group(function () {
-        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-        Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+        // Public Admin Login
+
+        Route::get('/login', [AuthController::class, 'showLogin'])
+            ->name('login');
+
+        Route::post('/login', [AuthController::class, 'login'])
+            ->name('login.submit');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Protected Admin Routes
+        |--------------------------------------------------------------------------
+        */
+
+        Route::middleware('admin')->group(function () {
+
+            // Dashboard
+
+            Route::get('/dashboard', [DashboardController::class, 'index'])
+                ->name('dashboard');
+
+            Route::post('/logout', [AuthController::class, 'logout'])
+                ->name('logout');
+
+            // Categories
+
+            Route::resource('categories', CategoryController::class)
+                ->except(['show']);
+
+            Route::post('/categories/bulk-upload', [CategoryController::class, 'bulkUpload'])
+                ->name('categories.bulk-upload');
+
+            // Products
+
+            Route::get('/products', function () {
+                return 'Products module coming soon';
+            })->name('products.index');
+
+            Route::resource('products', ProductController::class)
+                ->except(['show']);
+
+            // Attributes
+
+            Route::resource('attributes', AttributeController::class)
+                ->except(['show']);
+
+            Route::post(
+                'attributes/{attribute}/values',
+                [AttributeController::class, 'storeValue']
+            )->name('attributes.values.store');
+
+            Route::put(
+                'attributes/{attribute}/values/{value}',
+                [AttributeController::class, 'updateValue']
+            )->name('attributes.values.update');
+
+            Route::delete(
+                'attributes/{attribute}/values/{value}',
+                [AttributeController::class, 'destroyValue']
+            )->name('attributes.values.destroy');
+
+            // Brands
+
+            Route::resource('brands', BrandController::class)
+                ->except(['show']);
+
+            // Product Variations
+
+            Route::get(
+                'product-variants',
+                [ProductVariantController::class, 'index']
+            )->name('product-variants.index');
+
+            Route::get(
+                'products/{product}/variants',
+                [ProductVariantController::class, 'manage']
+            )->name('products.variants.manage');
+
+            Route::post(
+                'products/{product}/variants',
+                [ProductVariantController::class, 'store']
+            )->name('products.variants.store');
+
+            Route::put(
+                'products/{product}/variants/{variant}',
+                [ProductVariantController::class, 'update']
+            )->name('products.variants.update');
+
+            Route::delete(
+                'products/{product}/variants/{variant}',
+                [ProductVariantController::class, 'destroy']
+            )->name('products.variants.destroy');
+
+            // Product Images
+
+            Route::get('/product-images', [ProductImageController::class, 'index'])
+                ->name('product-images.index');
+
+            Route::get('/products/{product}/images', [ProductImageController::class, 'manage'])
+                ->name('products.images.manage');
+
+            Route::post('/products/{product}/images', [ProductImageController::class, 'store'])
+                ->name('products.images.store');
+
+            Route::put('/products/{product}/images/{image}', [ProductImageController::class, 'update'])
+                ->name('products.images.update');
+
+            Route::patch('/products/{product}/images/{image}/primary', [ProductImageController::class, 'setPrimary'])
+                ->name('products.images.primary');
+
+            Route::delete('/products/{product}/images/{image}', [ProductImageController::class, 'destroy'])
+                ->name('products.images.destroy');
+
+            // Banners
+
+            Route::resource(
+                'banners',
+                \App\Http\Controllers\Admin\BannerController::class
+            )->except(['show']);
+
+            Route::patch(
+                'banners/{banner}/toggle-status',
+                [\App\Http\Controllers\Admin\BannerController::class, 'toggleStatus']
+            )->name('banners.toggle-status');
+
+            // Pages
+
+            Route::resource(
+                'pages',
+                \App\Http\Controllers\Admin\PageController::class
+            )->except(['show']);
+
+            Route::patch(
+                'pages/{page}/toggle-status',
+                [\App\Http\Controllers\Admin\PageController::class, 'toggleStatus']
+            )->name('pages.toggle-status');
+
+            // Blog Categories
+
+            Route::resource(
+                'blog-categories',
+                \App\Http\Controllers\Admin\BlogCategoryController::class
+            )->except(['show']);
+
+            Route::patch(
+                'blog-categories/{blogCategory}/toggle-status',
+                [\App\Http\Controllers\Admin\BlogCategoryController::class, 'toggleStatus']
+            )->name('blog-categories.toggle-status');
+
+            // Orders
+
+            Route::get('/orders', [AdminOrderController::class, 'index'])
+                ->name('orders.index');
+
+            Route::get('/orders/{order}', [AdminOrderController::class, 'show'])
+                ->name('orders.show');
+
+            Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
+                ->name('orders.update-status');
+
+            // Shipping Methods
+
+            Route::get('/shipping-methods', [ShippingMethodController::class, 'index'])
+                ->name('shipping-methods.index');
+
+            Route::get('/shipping-methods/create', [ShippingMethodController::class, 'create'])
+                ->name('shipping-methods.create');
+
+            Route::post('/shipping-methods', [ShippingMethodController::class, 'store'])
+                ->name('shipping-methods.store');
+
+            Route::get('/shipping-methods/{shippingMethod}/edit', [ShippingMethodController::class, 'edit'])
+                ->name('shipping-methods.edit');
+
+            Route::put('/shipping-methods/{shippingMethod}', [ShippingMethodController::class, 'update'])
+                ->name('shipping-methods.update');
+
+            Route::patch('/shipping-methods/{shippingMethod}/toggle-status', [ShippingMethodController::class, 'toggleStatus'])
+                ->name('shipping-methods.toggle-status');
+
+            // Shipments
+
+            Route::get('/shipments', [ShipmentController::class, 'index'])
+                ->name('shipments.index');
+
+            Route::get('/shipments/create', [ShipmentController::class, 'create'])
+                ->name('shipments.create');
+
+            Route::post('/shipments', [ShipmentController::class, 'store'])
+                ->name('shipments.store');
+
+            // Coupons
+
+            Route::get('/coupons', [CouponController::class, 'index'])
+                ->name('coupons.index');
+
+            Route::get('/coupons/create', [CouponController::class, 'create'])
+                ->name('coupons.create');
+
+            Route::post('/coupons', [CouponController::class, 'store'])
+                ->name('coupons.store');
+
+            Route::get('/coupons/{coupon}/edit', [CouponController::class, 'edit'])
+                ->name('coupons.edit');
+
+            Route::put('/coupons/{coupon}', [CouponController::class, 'update'])
+                ->name('coupons.update');
+
+            Route::patch('/coupons/{coupon}/toggle-status', [CouponController::class, 'toggleStatus'])
+                ->name('coupons.toggle-status');
+
+            Route::delete('/coupons/{coupon}', [CouponController::class, 'destroy'])
+                ->name('coupons.destroy');
+
+            // Coupon Usage
+
+            Route::get('/coupon-usages', [CouponUsageController::class, 'index'])
+                ->name('coupon-usages.index');
+
+            // Shipmozo Integration
+
+            Route::post(
+                '/orders/{order}/shipmozo/rates',
+                [ShipmozoController::class, 'calculateRates']
+            )->name('orders.shipmozo.rates');
+
+            Route::post(
+                '/orders/{order}/shipmozo/push',
+                [ShipmozoController::class, 'pushOrder']
+            )->name('orders.shipmozo.push');
+
+            Route::post(
+                '/orders/{order}/shipmozo/assign',
+                [ShipmozoController::class, 'assignCourier']
+            )->name('orders.shipmozo.assign');
+
+            Route::post(
+                '/orders/{order}/shipmozo/cancel',
+                [ShipmozoController::class, 'cancelShipment']
+            )->name('orders.shipmozo.cancel');
+
+            // Shipment History and Labels
+
+            Route::get(
+                '/shipments/{shipment}/history',
+                [ShipmentHistoryController::class, 'show']
+            )->name('shipments.history');
+
+            Route::get(
+                '/shipments/{shipment}/label',
+                [ShipmozoController::class, 'printLabel']
+            )->name('shipments.label');
+
+            /*
+            |--------------------------------------------------------------------------
+            | TCAF - Telecaller, Customer & Affiliate Framework
+            |--------------------------------------------------------------------------
+            |
+            | Customer management routes will be added here.
+            |
+            */
+
+            Route::get('/customers', [CustomerController::class, 'index'])
+                ->name('customers.index');
+            Route::get('/customers/{customer}', [CustomerController::class, 'show'])
+                ->name('customers.show');
+
+            Route::resource('telecallers', TelecallerController::class)
+                ->except(['show', 'destroy']);
+
+            Route::patch(
+                'telecallers/{telecaller}/toggle-status',
+                [TelecallerController::class, 'toggleStatus']
+            )->name('telecallers.toggle-status');
+
+        });
+
     });
 
-    Route::resource('categories', CategoryController::class)->except(['show']);
-    Route::post('/categories/bulk-upload', [CategoryController::class, 'bulkUpload'])
-        ->name('categories.bulk-upload');
+// Telecaller Authentication and Dashboard
+Route::prefix('telecaller')
+    ->name('telecaller.')
+    ->group(function () {
 
-    Route::get('/products', function () {
-        return 'Products module coming soon';
-    })->name('products.index');
+        Route::get('/login', [TelecallerAuthController::class, 'showLogin'])
+            ->name('login');
 
-    // Attribute Management
-    Route::resource('attributes', AttributeController::class)
-        ->except(['show']);
+        Route::post('/login', [TelecallerAuthController::class, 'login'])
+            ->name('login.submit');
 
-    Route::post(
-        'attributes/{attribute}/values',
-        [AttributeController::class, 'storeValue']
-    )->name('attributes.values.store');
+        Route::post('/logout', [TelecallerAuthController::class, 'logout'])
+            ->middleware('telecaller')
+            ->name('logout');
 
-    Route::put(
-        'attributes/{attribute}/values/{value}',
-        [AttributeController::class, 'updateValue']
-    )->name('attributes.values.update');
+        Route::middleware('telecaller')->group(function () {
 
-    Route::delete(
-        'attributes/{attribute}/values/{value}',
-        [AttributeController::class, 'destroyValue']
-    )->name('attributes.values.destroy');
+            Route::get('/dashboard', function () {
+                return view('telecaller.dashboard');
+            })->name('dashboard');
 
-    //Brand
-
-    Route::resource('brands', BrandController::class)
-        ->except(['show']);
-
-    Route::resource('products', ProductController::class)
-        ->except(['show']);
-
-    // Product Variations
-    Route::get(
-        'product-variants',
-        [ProductVariantController::class, 'index']
-    )->name('product-variants.index');
-
-    Route::get(
-        'products/{product}/variants',
-        [ProductVariantController::class, 'manage']
-    )->name('products.variants.manage');
-
-    Route::post(
-        'products/{product}/variants',
-        [ProductVariantController::class, 'store']
-    )->name('products.variants.store');
-
-    Route::put(
-        'products/{product}/variants/{variant}',
-        [ProductVariantController::class, 'update']
-    )->name('products.variants.update');
-
-    Route::delete(
-        'products/{product}/variants/{variant}',
-        [ProductVariantController::class, 'destroy']
-    )->name('products.variants.destroy');
-
-    Route::get('product-images', [ProductImageController::class, 'index'])
-        ->name('product-images.index');
-
-    Route::get('products/{product}/images', [ProductImageController::class, 'manage'])
-        ->name('products.images.manage');
-
-    Route::post('products/{product}/images', [ProductImageController::class, 'store'])
-        ->name('products.images.store');
-
-    Route::put('products/{product}/images/{image}', [ProductImageController::class, 'update'])
-        ->name('products.images.update');
-
-    Route::patch('products/{product}/images/{image}/primary', [ProductImageController::class, 'setPrimary'])
-        ->name('products.images.primary');
-
-    Route::delete('products/{product}/images/{image}', [ProductImageController::class, 'destroy'])
-        ->name('products.images.destroy');
-
-    Route::resource('banners', \App\Http\Controllers\Admin\BannerController::class)
-        ->except(['show']);
-
-    Route::patch('banners/{banner}/toggle-status',
-        [\App\Http\Controllers\Admin\BannerController::class, 'toggleStatus']
-    )->name('banners.toggle-status');
-
-    Route::resource('pages', \App\Http\Controllers\Admin\PageController::class)
-        ->except(['show']);
-
-    Route::patch('pages/{page}/toggle-status',
-        [\App\Http\Controllers\Admin\PageController::class, 'toggleStatus']
-    )->name('pages.toggle-status');
-
-    Route::resource('blog-categories', \App\Http\Controllers\Admin\BlogCategoryController::class)
-        ->except(['show']);
-
-    Route::patch('blog-categories/{blogCategory}/toggle-status',
-        [\App\Http\Controllers\Admin\BlogCategoryController::class, 'toggleStatus']
-    )->name('blog-categories.toggle-status');
-
-    Route::get('/orders', [AdminOrderController::class, 'index'])
-        ->name('orders.index');
-    Route::get('/orders/{order}', [AdminOrderController::class, 'show'])
-        ->name('orders.show');
-
-    Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
-        ->name('orders.update-status');
-
-    Route::get('/shipping-methods', [ShippingMethodController::class, 'index'])
-        ->name('shipping-methods.index');
-
-    Route::get('/shipping-methods/create', [ShippingMethodController::class, 'create'])
-        ->name('shipping-methods.create');
-
-    Route::post('/shipping-methods', [ShippingMethodController::class, 'store'])
-        ->name('shipping-methods.store');
-    Route::get('/shipping-methods/{shippingMethod}/edit', [ShippingMethodController::class, 'edit'])
-        ->name('shipping-methods.edit');
-
-    Route::put('/shipping-methods/{shippingMethod}', [ShippingMethodController::class, 'update'])
-        ->name('shipping-methods.update');
-
-    Route::patch('/shipping-methods/{shippingMethod}/toggle-status', [ShippingMethodController::class, 'toggleStatus'])
-        ->name('shipping-methods.toggle-status');
-
-    Route::get('/shipments', [ShipmentController::class, 'index'])
-        ->name('shipments.index');
-
-    Route::get('/shipments/create', [ShipmentController::class, 'create'])
-        ->name('shipments.create');
-
-    Route::post('/shipments', [ShipmentController::class, 'store'])
-        ->name('shipments.store');
-
-    Route::get('/coupons', [CouponController::class, 'index'])
-        ->name('coupons.index');
-
-    Route::get('/coupons/create', [CouponController::class, 'create'])
-        ->name('coupons.create');
-
-    Route::post('/coupons', [CouponController::class, 'store'])
-        ->name('coupons.store');
-
-    Route::get('/coupons/{coupon}/edit', [CouponController::class, 'edit'])
-        ->name('coupons.edit');
-
-    Route::put('/coupons/{coupon}', [CouponController::class, 'update'])
-        ->name('coupons.update');
-
-    Route::patch('/coupons/{coupon}/toggle-status', [CouponController::class, 'toggleStatus'])
-        ->name('coupons.toggle-status');
-
-    Route::delete('/coupons/{coupon}', [CouponController::class, 'destroy'])
-        ->name('coupons.destroy');
-
-    Route::get('/coupon-usages', [CouponUsageController::class, 'index'])
-        ->name('coupon-usages.index');
-
-    Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
-        ->name('orders.update-status');
-
-    Route::post(
-        '/orders/{order}/shipmozo/rates',
-        [ShipmozoController::class, 'calculateRates']
-    )->name('orders.shipmozo.rates');
-
-    Route::post(
-        '/orders/{order}/shipmozo/push',
-        [ShipmozoController::class, 'pushOrder']
-    )->name('orders.shipmozo.push');
-
-    Route::post(
-        '/orders/{order}/shipmozo/assign',
-        [ShipmozoController::class, 'assignCourier']
-    )->name('orders.shipmozo.assign');
-
-    Route::post(
-        '/orders/{order}/shipmozo/cancel',
-        [ShipmozoController::class, 'cancelShipment']
-    )->name('orders.shipmozo.cancel');
-
-    Route::get(
-        '/shipments/{shipment}/history',
-        [ShipmentHistoryController::class, 'show']
-    )->name('shipments.history');
-
-    Route::get(
-        '/shipments/{shipment}/label',
-        [ShipmozoController::class, 'printLabel']
-    )->name('shipments.label');
-
-});
-
-//Category
+        });
+    });

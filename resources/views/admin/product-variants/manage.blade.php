@@ -69,12 +69,45 @@
                         class="w-full rounded-lg border px-4 py-2.5">
                 </div>
 
-                <div>
-                    <label class="mb-1 block text-sm font-medium">Stock Quantity *</label>
-                    <input type="number" name="stock_quantity" min="0"
-                        required value="{{ old('stock_quantity', 0) }}"
-                        class="w-full rounded-lg border px-4 py-2.5">
-                </div>
+               
+<div>
+    <label class="mb-1 block text-sm font-medium">
+        Stock Quantity *
+    </label>
+
+    <input
+        type="number"
+        name="stock_quantity"
+        min="0"
+        required
+        value="{{ old('stock_quantity', 0) }}"
+        class="w-full rounded-lg border px-4 py-2.5"
+    >
+
+    @error('stock_quantity')
+        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+    @enderror
+</div>
+
+<div class="flex items-center pt-7">
+    <input type="hidden" name="manage_stock" value="0">
+
+    <label class="flex items-center gap-2 text-sm font-medium">
+        <input
+            type="checkbox"
+            name="manage_stock"
+            value="1"
+            @checked(old('manage_stock', true))
+            class="accent-green-700"
+        >
+        Enable stock management
+    </label>
+
+    @error('manage_stock')
+        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+    @enderror
+</div>
+
 
                 <div>
                     <label class="mb-1 block text-sm font-medium">Display Order</label>
@@ -143,6 +176,7 @@
                         <th class="px-4 py-3">Attributes</th>
                         <th class="px-4 py-3">Price</th>
                         <th class="px-4 py-3">Stock</th>
+                        <th class="px-4 py-3">Stock Management</th>
                         <th class="px-4 py-3">Actions</th>
                     </tr>
                 </thead>
@@ -178,24 +212,146 @@
                             <td class="px-4 py-3">
                                 {{ $variant->stock_quantity }}
                             </td>
+                           <td class="px-4 py-3">
+    @if($variant->manage_stock)
+        <span class="rounded-full bg-green-100 px-2 py-1 text-xs text-green-700">
+            Enabled
+        </span>
+    @else
+        <span class="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
+            Disabled
+        </span>
+    @endif
+</td>
 
                             <td class="px-4 py-3">
-                                <form method="POST"
-                                    action="{{ route('admin.products.variants.destroy', [$product, $variant]) }}"
-                                    data-confirm="Delete this product variation?">
-                                    @csrf
-                                    @method('DELETE')
+                              
+<div class="flex flex-wrap gap-2">
 
-                                    <button type="submit"
-                                        class="rounded-lg bg-red-50 px-3 py-2 text-red-600">
-                                        Delete
-                                    </button>
-                                </form>
+    {{-- Edit variation --}}
+    <details class="relative">
+        <summary class="cursor-pointer rounded-lg bg-blue-50 px-3 py-2 text-blue-700">
+            Edit
+        </summary>
+
+        <div class="relative mt-3 w-full min-w-[280px] max-w-md rounded-xl border bg-white p-4 shadow-xl">
+            <form method="POST"
+                action="{{ route('admin.products.variants.update', [$product, $variant]) }}"
+                class="space-y-3">
+
+                @csrf
+                @method('PUT')
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Variation Name</label>
+                    <input type="text" name="name"
+                        value="{{ $variant->name }}"
+                        class="w-full rounded-lg border px-3 py-2">
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium">SKU</label>
+                    <input type="text" name="sku"
+                        value="{{ $variant->sku }}"
+                        class="w-full rounded-lg border px-3 py-2">
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Regular Price (₹)</label>
+                    <input type="number" name="price" min="0" step="0.01"
+                        required value="{{ $variant->price }}"
+                        class="w-full rounded-lg border px-3 py-2">
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Sale Price (₹)</label>
+                    <input type="number" name="sale_price" min="0" step="0.01"
+                        value="{{ $variant->sale_price }}"
+                        class="w-full rounded-lg border px-3 py-2">
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Stock Quantity</label>
+                    <input type="number" name="stock_quantity" min="0"
+                        required value="{{ $variant->stock_quantity }}"
+                        class="w-full rounded-lg border px-3 py-2">
+                </div>
+
+                <div>
+                    <input type="hidden" name="manage_stock" value="0">
+
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="manage_stock" value="1"
+                            @checked($variant->manage_stock)
+                            class="accent-green-700">
+                        Enable stock management
+                    </label>
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Display Order</label>
+                    <input type="number" name="sort_order" min="0"
+                        value="{{ $variant->sort_order }}"
+                        class="w-full rounded-lg border px-3 py-2">
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Variation Attributes</label>
+
+                    @foreach($attributes as $attribute)
+                        <div class="mb-3">
+                            <label class="mb-1 block text-xs text-gray-600">
+                                {{ $attribute->name }}
+                            </label>
+
+                            <select name="attribute_values[]"
+                                required
+                                class="w-full rounded-lg border px-3 py-2">
+
+                                <option value="">Select {{ $attribute->name }}</option>
+
+                                @foreach($attribute->values as $value)
+                                    <option value="{{ $value->id }}"
+                                        @selected($variant->attributeValues->contains('id', $value->id))>
+                                        {{ $value->value }}
+                                    </option>
+                                @endforeach
+
+                            </select>
+                        </div>
+                    @endforeach
+                </div>
+
+                <button type="submit"
+                    class="w-full rounded-lg bg-green-700 px-4 py-2 text-white">
+                    Update Variation
+                </button>
+
+            </form>
+        </div>
+    </details>
+
+    {{-- Delete variation --}}
+    <form method="POST"
+        action="{{ route('admin.products.variants.destroy', [$product, $variant]) }}"
+        data-confirm="Delete this product variation?">
+
+        @csrf
+        @method('DELETE')
+
+        <button type="submit"
+            class="rounded-lg bg-red-50 px-3 py-2 text-red-600">
+            Delete
+        </button>
+    </form>
+
+</div>
+
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-4 py-10 text-center text-gray-500">
+                            <td colspan="7" class="px-4 py-10 text-center text-gray-500">
                                 No variations added yet.
                             </td>
                         </tr>

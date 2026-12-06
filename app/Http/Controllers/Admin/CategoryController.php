@@ -404,11 +404,23 @@ class CategoryController extends Controller
             ->orderBy('products.sort_order')
             ->orderByDesc('products.id')
             ->paginate(12);
-        // dd($products);
+
+        // Get logged-in customer's wishlist product IDs
+        $wishlistProductIds = [];
+
+        if (auth('customer')->check()) {
+            $wishlistProductIds = auth('customer')->user()
+                ->wishlist()
+                ->with('items:id,wishlist_id,product_id')
+                ->first()?->items
+                ->pluck('product_id')
+                ->all() ?? [];
+        }
 
         return view('frontend.categories.show', compact(
             'category',
-            'products'
+            'products',
+            'wishlistProductIds'
         ));
     }
 

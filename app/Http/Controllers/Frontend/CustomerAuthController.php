@@ -2,9 +2,12 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Customer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Password;
 
 class CustomerAuthController extends Controller
@@ -35,6 +38,7 @@ class CustomerAuthController extends Controller
         Auth::guard('customer')->login($customer);
 
         $request->session()->regenerate();
+        $this->mergeGuestCart($customer);
 
         return redirect()
             ->intended(route('home'))
@@ -62,6 +66,7 @@ class CustomerAuthController extends Controller
         ], $request->boolean('remember'))) {
 
             $request->session()->regenerate();
+            $this->mergeGuestCart(Auth::guard('customer')->user());
 
             return redirect()
                 ->intended(route('home'))
@@ -86,5 +91,70 @@ class CustomerAuthController extends Controller
         return redirect()
             ->route('home')
             ->with('success', 'You have logged out successfully.');
+    }
+
+    private function mergeGuestCart(Customer $customer): void
+    {
+        $guestCart = session()->get('cart', []);
+
+        if (empty($guestCart)) {
+            return;
+        }
+
+        DB::transaction(function () use ($customer, $guestCart) {
+
+            $cart = Cart::firstOrCreate([
+                'customer_id' => $customer->id,
+            ]);
+
+            $cart = Cart::whereKey($cart->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            foreach ($guestCart as $itemKey => $item) {
+
+                if (
+                    empty($item['product_id']) ||
+                    ! is_numeric($item['product_id'])
+                ) {
+                    continue;
+                }
+
+                $quantity = min(
+                    100,
+                    max(1, (int) ($item['quantity'] ?? 1))
+                );
+
+                $variantId = ! empty($item['variant_id'])
+                    ? $item['variant_id']
+                    : null;
+
+                $cartItem = CartItem::where('cart_id', $cart->id)
+                    ->where('item_key', $itemKey)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($cartItem) {
+
+                    $cartItem->update([
+                        'quantity' => min(
+                            100,
+                            $cartItem->quantity + $quantity
+                        ),
+                    ]);
+
+                } else {
+
+                    CartItem::create([
+                        'cart_id'            => $cart->id,
+                        'product_id'         => $item['product_id'],
+                        'product_variant_id' => $variantId,
+                        'item_key'           => $itemKey,
+                        'quantity'           => $quantity,
+                        'unit_price'         => $item['price'] ?? 0,
+                    ]);
+                }
+            }
+        });
     }
 }

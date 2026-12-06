@@ -60,122 +60,183 @@
             </nav>
 
             <!-- Actions -->
-            <div class="flex items-center gap-5">
-               @if(Auth::guard('customer')->check())
+           
+<!-- Actions -->
+<div class="flex items-center gap-3 sm:gap-5">
 
-    @php
-        $customer = Auth::guard('customer')->user();
-        $profileImage = $customer->profile_image;
-    @endphp
+    {{-- Customer Profile / Login --}}
+    @if(Auth::guard('customer')->check())
 
-    {{-- Logged In: Customer Profile --}}
-    <div class="relative group">
+        @php
+            $customer = Auth::guard('customer')->user();
+            $profileImage = $customer->profile_image;
+        @endphp
 
-        <a href="{{ route('customer.profile') }}"
-           aria-label="My Account"
-           title="My Account"
-           class="w-10 h-10 flex items-center justify-center rounded-full bg-[#24583B] text-white hover:bg-[#23452F] transition overflow-hidden">
+        <div class="relative group">
 
-            @if($profileImage && \Illuminate\Support\Facades\Storage::disk('public')->exists($profileImage))
+            <a href="{{ route('customer.profile') }}"
+               aria-label="My Account"
+               title="My Account"
+               class="w-10 h-10 flex items-center justify-center rounded-full
+                      bg-[#24583B] text-white hover:bg-[#23452F]
+                      transition overflow-hidden">
 
-                <img
-                    src="{{ asset('storage/' . $profileImage) }}"
-                    alt="{{ $customer->name }}"
-                    class="w-full h-full object-cover"
-                >
+                @if($profileImage && \Illuminate\Support\Facades\Storage::disk('public')->exists($profileImage))
+                    <img src="{{ asset('storage/' . $profileImage) }}"
+                         alt="{{ $customer->name }}"
+                         class="w-full h-full object-cover">
+                @else
+                    <span class="text-lg font-bold">
+                        {{ strtoupper(substr($customer->name, 0, 1)) }}
+                    </span>
+                @endif
 
-            @else
+            </a>
 
-                <span class="text-lg font-bold">
-                    {{ strtoupper(substr($customer->name, 0, 1)) }}
-                </span>
+            <div class="absolute right-0 top-full hidden group-hover:block
+                        bg-white shadow-lg rounded-lg w-48 z-50 border">
 
-            @endif
+                <a href="{{ route('customer.profile') }}"
+                   class="block px-4 py-3 hover:bg-gray-100">
+                    My Account
+                </a>
+
+                <form action="{{ route('customer.logout') }}" method="POST">
+                    @csrf
+                    <button type="submit"
+                            class="w-full text-left px-4 py-3 text-red-600 hover:bg-gray-100">
+                        Logout
+                    </button>
+                </form>
+
+            </div>
+        </div>
+
+    @else
+
+        <a href="{{ route('customer.login') }}"
+           aria-label="Login"
+           title="Login / Register"
+           class="w-10 h-10 flex items-center justify-center rounded-full
+                  border border-[#24583B] text-[#24583B]
+                  hover:bg-[#24583B] hover:text-white transition">
+
+            <svg class="w-6 h-6" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round"
+                 stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
+            </svg>
 
         </a>
 
-        <div class="absolute right-0 top-full hidden group-hover:block bg-white shadow-lg rounded-lg w-48 z-50 border">
+    @endif
 
-            <a href="{{ route('customer.profile') }}"
-               class="block px-4 py-3 hover:bg-gray-100">
-                My Account
-            </a>
-
-            <form action="{{ route('customer.logout') }}" method="POST">
-                @csrf
-
-                <button type="submit"
-                    class="w-full text-left px-4 py-3 text-red-600 hover:bg-gray-100">
-                    Logout
-                </button>
-            </form>
-
-        </div>
-
-    </div>
-
-@else
-
-    {{-- Logged Out: Login / Register --}}
-  <a href="{{ route('customer.login') }}"
-   aria-label="Login"
-   title="Login / Register"
-   class="w-10 h-10 flex items-center justify-center rounded-full border border-[#24583B] text-[#24583B] hover:bg-[#24583B] hover:text-white transition">
-
-   <svg xmlns="http://www.w3.org/2000/svg"
-     class="w-6 h-6"
-     viewBox="0 0 24 24"
-     fill="none"
-     stroke="currentColor"
-     stroke-width="1.8"
-     stroke-linecap="round"
-     stroke-linejoin="round">
-
-    <circle cx="12" cy="8" r="4"/>
-    <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
-
-</svg>
-
-</a>
-
-@endif
-
-                <a href="{{ route('cart.index') }}"
-   class="relative inline-flex items-center text-[#24583B] hover:text-[#23452F]">
-
-    <svg xmlns="http://www.w3.org/2000/svg"
-         class="w-7 h-7"
-         fill="none"
-         viewBox="0 0 24 24"
-         stroke="currentColor"
-         stroke-width="1.8">
-        <path stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M3 3h2l2.4 12.2a2 2 0 002 1.6h8.8a2 2 0 002-1.6L22 7H6" />
-        <circle cx="10" cy="21" r="1" />
-        <circle cx="18" cy="21" r="1" />
-    </svg>
-
+    {{-- Shopping Cart --}}
     @php
         $cartCount = collect(session('cart', []))->sum('quantity');
     @endphp
 
-    @if($cartCount > 0)
-        <span class="absolute -top-2 -right-2 bg-red-600 text-white text-xs
-                     w-5 h-5 rounded-full flex items-center justify-center">
-            {{ $cartCount }}
-        </span>
-    @endif
+    <a href="{{ route('cart.index') }}"
+       aria-label="Shopping Cart"
+       title="Shopping Cart"
+       class="relative w-10 h-10 flex items-center justify-center
+              rounded-full bg-green-50 border border-green-100
+              text-[#24583B] hover:bg-[#24583B] hover:text-white
+              transition duration-200">
 
-</a>
+        <svg xmlns="http://www.w3.org/2000/svg"
+             class="w-5 h-5"
+             fill="none"
+             viewBox="0 0 24 24"
+             stroke="currentColor"
+             stroke-width="1.8"
+             stroke-linecap="round"
+             stroke-linejoin="round">
 
-                <!-- Mobile Menu Button -->
-                <button id="menuToggle" type="button"
-                    aria-label="Open menu" aria-expanded="false"
-                    class="lg:hidden text-2xl">
-                    ☰
-                </button>
-            </div>
+            <circle cx="9" cy="21" r="1"/>
+            <circle cx="20" cy="21" r="1"/>
+            <path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 001.96-1.61L23 6H6"/>
+        </svg>
+
+       <span data-cart-count
+      class="absolute -top-1.5 -right-1.5
+             min-w-[19px] h-[19px] px-1
+             bg-red-600 text-white text-[10px]
+             font-bold rounded-full
+             items-center justify-center
+             border-2 border-white
+             {{ $cartCount > 0 ? 'flex' : 'hidden' }}">
+    {{ $cartCount }}
+</span>
+
+    </a>
+
+    {{-- Wishlist Icon --}}
+@if(Auth::guard('customer')->check())
+
+    @php
+        $wishlistCount = Auth::guard('customer')->user()
+            ->wishlist()
+            ->withCount('items')
+            ->first()
+            ?->items_count ?? 0;
+    @endphp
+
+    <a href="{{ route('customer.wishlist.index') }}"
+       aria-label="My Wishlist"
+       title="My Wishlist"
+       class="relative w-10 h-10 flex items-center justify-center
+              rounded-full bg-red-50 border border-red-100
+              text-red-600 hover:bg-red-600 hover:text-white
+              transition duration-200">
+
+        <svg xmlns="http://www.w3.org/2000/svg"
+             class="w-6 h-6"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.8"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"/>
+
+        </svg>
+
+        @if($wishlistCount > 0)
+            <span class="absolute -top-1.5 -right-1.5
+                         min-w-[19px] h-[19px] px-1
+                         bg-red-600 text-white text-[10px]
+                         font-bold rounded-full
+                         flex items-center justify-center
+                         border-2 border-white">
+                {{ $wishlistCount }}
+            </span>
+        @endif
+
+    </a>
+
+@endif
+
+    {{-- Mobile Menu Button --}}
+    <button id="menuToggle"
+            type="button"
+            aria-label="Open menu"
+            aria-expanded="false"
+            class="lg:hidden w-10 h-10 flex items-center
+                   justify-center rounded-full
+                   text-[#24583B] hover:bg-green-50 text-xl">
+        ☰
+    </button>
+
+</div>
+
+
+
+
+
         </div>
 
         <!-- Mobile Navigation -->

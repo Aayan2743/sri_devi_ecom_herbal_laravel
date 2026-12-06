@@ -64,6 +64,19 @@
 
                         </a>
 
+                       
+{{-- My Wishlist --}}
+<a href="{{ route('customer.wishlist.index') }}"
+   class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium
+   {{ request()->routeIs('customer.wishlist.*')
+        ? 'bg-green-50 text-green-700'
+        : 'text-gray-700 hover:bg-gray-50' }}">
+
+    <i class="fa-solid fa-heart w-5"></i>
+    My Wishlist
+
+</a>
+
                         {{-- Addresses --}}
                         <a href="{{ route('customer.addresses.index') }}"
                            class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium
