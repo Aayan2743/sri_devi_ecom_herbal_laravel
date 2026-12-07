@@ -19,7 +19,10 @@
         </div>
 
         <span class="text-sm font-medium text-gray-500 bg-gray-50 px-3 py-2 rounded-lg">
-            {{ $wishlistItems->total() }} Saved Products
+           <span data-wishlist-total>
+    {{ $wishlistItems->total() }}
+</span>
+Saved Products
         </span>
     </div>
 
@@ -55,9 +58,10 @@
 
                 @if($product)
 
-                    <div class="group bg-white border border-gray-100
-                                rounded-xl overflow-hidden shadow-sm
-                                hover:shadow-lg transition-all duration-300">
+                   <div data-wishlist-item
+                    class="group bg-white border border-gray-100
+                            rounded-xl overflow-hidden shadow-sm
+                            hover:shadow-lg transition-all duration-300">
 
                         {{-- Product Image --}}
                         <div class="relative aspect-[4/3] bg-[#F3F6ED] overflow-hidden">
@@ -84,6 +88,7 @@
                             {{-- Remove Wishlist --}}
                             <form method="POST"
                                   action="{{ route('customer.wishlist.destroy', $product->id) }}"
+                                    data-wishlist-remove
                                   class="absolute top-2 right-2 z-10">
 
                                 @csrf
@@ -229,3 +234,76 @@
 </div>
 
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    document.querySelectorAll('[data-wishlist-remove]').forEach(form => {
+
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+
+            const button = form.querySelector('button[type="submit"]');
+            const card = form.closest('[data-wishlist-item]');
+
+            button.disabled = true;
+
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: new FormData(form)
+                });
+
+                const data = await response.json();
+
+                if (!response.ok || !data.success) {
+                    alert(data.message || 'Unable to remove product.');
+                    button.disabled = false;
+                    return;
+                }
+
+                card.remove();
+
+                // Update wishlist total
+                document.querySelectorAll('[data-wishlist-total]')
+                    .forEach(element => {
+                        element.textContent = data.wishlist_count;
+                    });
+
+                // Update header wishlist count
+                document.querySelectorAll('[data-wishlist-count]')
+                    .forEach(element => {
+                        element.textContent = data.wishlist_count;
+
+                        element.classList.toggle(
+                            'hidden',
+                            data.wishlist_count === 0
+                        );
+
+                        element.classList.toggle(
+                            'flex',
+                            data.wishlist_count > 0
+                        );
+                    });
+
+                // Reload only when the current page becomes empty
+                if (document.querySelectorAll('[data-wishlist-item]').length === 0) {
+                    window.location.reload();
+                }
+
+            } catch (error) {
+                alert('Something went wrong. Please try again.');
+                button.disabled = false;
+            }
+        });
+
+    });
+
+});
+</script>
+@endpush

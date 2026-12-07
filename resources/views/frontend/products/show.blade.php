@@ -258,7 +258,7 @@
             </div>
 
             <!-- Add To Cart -->
-          <div class="mt-8">
+           <div class="mt-8">
     <form id="addToCartForm" action="{{ route('cart.add') }}" method="POST">
         @csrf
 
@@ -279,6 +279,23 @@
             Add To Cart
         </button>
     </form>
+
+        @if(Auth::guard('customer')->check())
+        <form id="addToWishlistForm"
+              action="{{ route('customer.wishlist.store', $product->id) }}"
+              method="POST"
+              class="mt-3">
+            @csrf
+
+            <button type="submit"
+                    id="wishlistButton"
+                    class="w-full border border-[#24583B] text-[#24583B] font-semibold py-4 rounded-xl hover:bg-[#F3F6ED] transition">
+                ♡ Add To Wishlist
+            </button>
+        </form>
+
+        <div id="wishlistMessage" class="hidden mt-3 p-3 rounded-lg text-sm"></div>
+    @endif
 
     <div id="cartMessage" class="hidden mt-3 p-3 rounded-lg text-sm"></div>
 
@@ -565,6 +582,64 @@ if (selected.dataset.stockManaged === '1') {
         cartQuantity.value = Math.max(1, parseInt(this.value) || 1);
     });
 }
+
+
+// AJAX Add to Wishlist
+const wishlistForm = document.getElementById('addToWishlistForm');
+
+if (wishlistForm) {
+    wishlistForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+
+        const button = document.getElementById('wishlistButton');
+        const messageBox = document.getElementById('wishlistMessage');
+
+        button.disabled = true;
+        button.textContent = 'Adding...';
+
+        try {
+            const response = await fetch(this.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new FormData(this)
+            });
+
+            const data = await response.json();
+
+            messageBox.classList.remove('hidden');
+
+            if (!response.ok || !data.success) {
+                messageBox.className =
+                    'mt-3 p-3 rounded-lg text-sm bg-red-50 text-red-700';
+
+                messageBox.textContent =
+                    data.message || 'Unable to add to wishlist.';
+            } else {
+                messageBox.className =
+                    'mt-3 p-3 rounded-lg text-sm bg-green-50 text-green-700';
+
+                messageBox.textContent = data.message;
+
+                document.querySelectorAll('[data-wishlist-count]').forEach(element => {
+                    element.textContent = data.wishlist_count;
+                    element.classList.toggle('hidden', data.wishlist_count <= 0);
+                });
+            }
+
+        } catch (error) {
+            messageBox.classList.remove('hidden');
+            messageBox.textContent = 'Something went wrong. Please try again.';
+        } finally {
+            button.disabled = false;
+            button.textContent = '♡ Add To Wishlist';
+        }
+    });
+}
+
+console.log('Wishlist AJAX script loaded');
 </script>
 
 @endpush
