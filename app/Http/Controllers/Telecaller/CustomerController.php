@@ -65,7 +65,7 @@ class CustomerController extends Controller
             ->latest('id')
             ->paginate(15)
             ->withQueryString();
-
+        // dd("Ssss");
         return view('telecaller.customers.index', compact(
             'customers',
             'totalCustomers',

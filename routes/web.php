@@ -32,6 +32,7 @@ use App\Http\Controllers\Frontend\PayUController;
 use App\Http\Controllers\Frontend\ProductControllers;
 use App\Http\Controllers\Frontend\RazorpayController;
 use App\Http\Controllers\Telecaller\AuthController as TelecallerAuthController;
+use App\Http\Controllers\Telecaller\CheckoutController as TelecallerCheckoutController;
 use App\Http\Controllers\Telecaller\CustomerController as TelecallerCustomerController;
 use App\Http\Controllers\Telecaller\DashboardController as TelecallerDashboardController;
 
@@ -606,6 +607,33 @@ Route::prefix('telecaller')
 
             Route::put('/customers/{customer}/addresses/{address}', [TelecallerCustomerController::class, 'updateAddress'])
                 ->name('customers.addresses.update');
+
+            Route::get(
+                '/customers/{customer}/checkout/create',
+                [TelecallerCheckoutController::class, 'create']
+            )->name('customers.checkout.create');
+
+            // Telecaller Checkout Drafts
+
+            Route::get('/checkout/drafts', [
+                TelecallerCheckoutController::class,
+                'drafts',
+            ])->name('checkout.drafts');
+
+            Route::post('/checkout/drafts', [
+                TelecallerCheckoutController::class,
+                'saveDraft',
+            ])->name('checkout.drafts.store');
+
+            Route::get('/checkout/drafts/{checkout}/edit', [
+                TelecallerCheckoutController::class,
+                'editDraft',
+            ])->name('checkout.drafts.edit');
+
+            Route::put('/checkout/drafts/{checkout}', [
+                TelecallerCheckoutController::class,
+                'updateDraft',
+            ])->name('checkout.drafts.update');
 
         });
     });

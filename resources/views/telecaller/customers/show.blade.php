@@ -9,19 +9,33 @@
 <div class="space-y-5">
 
     {{-- Back and Header --}}
-    <div class="flex items-center justify-between flex-wrap gap-3">
-        <div>
-            <h2 class="text-lg font-semibold text-gray-800">Customer Profile</h2>
-            <p class="text-xs text-gray-500 mt-1">
-                Customer information, cart, wishlist, orders and addresses
-            </p>
-        </div>
+    
+{{-- Back and Header --}}
+<div class="flex items-center justify-between flex-wrap gap-3">
+    <div>
+        <h2 class="text-lg font-semibold text-gray-800">Customer Profile</h2>
+        <p class="text-xs text-gray-500 mt-1">
+            Customer information, cart, wishlist, orders and addresses
+        </p>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+
+        <a href="{{ route('telecaller.customers.checkout.create', $customer->id) }}"
+           class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition">
+            <i class="fas fa-shopping-cart"></i>
+            Create Checkout Link
+        </a>
 
         <a href="{{ route('telecaller.customers.index') }}"
            class="px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50">
-            <i class="fas fa-arrow-left mr-1"></i> Back to Customers
+            <i class="fas fa-arrow-left mr-1"></i>
+            Back to Customers
         </a>
+
     </div>
+</div>
+
 
     {{-- Customer Profile --}}
     <div class="bg-white border border-gray-200 rounded-xl p-4">
