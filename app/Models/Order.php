@@ -20,6 +20,7 @@ class Order extends Model
         'payment_status',
         'order_status',
         'customer_note',
+        'created_by_telecaller_id',
     ];
 
     protected function casts(): array
@@ -66,5 +67,10 @@ class Order extends Model
     public function couponUsages(): HasMany
     {
         return $this->hasMany(CouponUsage::class);
+    }
+
+    public function createdByTelecaller(): BelongsTo
+    {
+        return $this->belongsTo(Telecaller::class, 'created_by_telecaller_id');
     }
 }

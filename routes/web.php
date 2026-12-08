@@ -32,6 +32,8 @@ use App\Http\Controllers\Frontend\PayUController;
 use App\Http\Controllers\Frontend\ProductControllers;
 use App\Http\Controllers\Frontend\RazorpayController;
 use App\Http\Controllers\Telecaller\AuthController as TelecallerAuthController;
+use App\Http\Controllers\Telecaller\CustomerController as TelecallerCustomerController;
+use App\Http\Controllers\Telecaller\DashboardController as TelecallerDashboardController;
 
 /*
 |--------------------------------------------------------------------------
@@ -572,9 +574,14 @@ Route::prefix('telecaller')
 
         Route::middleware('telecaller')->group(function () {
 
-            Route::get('/dashboard', function () {
-                return view('telecaller.dashboard');
-            })->name('dashboard');
+            Route::get('/dashboard', [TelecallerDashboardController::class, 'index'])
+                ->name('dashboard');
+
+            Route::get('/customers', [TelecallerCustomerController::class, 'index'])
+                ->name('customers.index');
+
+            Route::get('/customers/{customer}', [TelecallerCustomerController::class, 'show'])
+                ->name('customers.show');
 
         });
     });

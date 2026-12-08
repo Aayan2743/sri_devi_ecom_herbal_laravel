@@ -280,22 +280,51 @@
         </button>
     </form>
 
-        @if(Auth::guard('customer')->check())
-        <form id="addToWishlistForm"
-              action="{{ route('customer.wishlist.store', $product->id) }}"
-              method="POST"
-              class="mt-3">
-            @csrf
+      @if(Auth::guard('customer')->check())
 
-            <button type="submit"
-                    id="wishlistButton"
-                    class="w-full border border-[#24583B] text-[#24583B] font-semibold py-4 rounded-xl hover:bg-[#F3F6ED] transition">
-                ♡ Add To Wishlist
-            </button>
-        </form>
+    @php
+        $customer = Auth::guard('customer')->user();
 
-        <div id="wishlistMessage" class="hidden mt-3 p-3 rounded-lg text-sm"></div>
-    @endif
+        $isWishlisted = $customer->wishlist()
+            ->whereHas('items', function ($query) use ($product) {
+                $query->where('product_id', $product->id);
+            })
+            ->exists();
+    @endphp
+
+    <form id="addToWishlistForm"
+          action="{{ $isWishlisted
+              ? route('customer.wishlist.destroy', $product->id)
+              : route('customer.wishlist.store', $product->id) }}"
+          method="POST"
+          data-wishlisted="{{ $isWishlisted ? '1' : '0' }}"
+          data-store-url="{{ route('customer.wishlist.store', $product->id) }}"
+          data-destroy-url="{{ route('customer.wishlist.destroy', $product->id) }}"
+          class="mt-3">
+
+        @csrf
+
+        @if($isWishlisted)
+            @method('DELETE')
+        @endif
+
+        <button type="submit"
+                id="wishlistButton"
+                class="w-full font-semibold py-4 rounded-xl transition
+                {{ $isWishlisted
+                    ? 'bg-red-600 text-white border border-red-600 hover:bg-red-700'
+                    : 'border border-[#24583B] text-[#24583B] hover:bg-[#F3F6ED]' }}">
+
+            {{ $isWishlisted ? '♥ Remove From Wishlist' : '♡ Add To Wishlist' }}
+
+        </button>
+    </form>
+
+    <div id="wishlistMessage"
+         class="hidden mt-3 p-3 rounded-lg text-sm">
+    </div>
+
+@endif
 
     <div id="cartMessage" class="hidden mt-3 p-3 rounded-lg text-sm"></div>
 
@@ -585,58 +614,122 @@ if (selected.dataset.stockManaged === '1') {
 
 
 // AJAX Add to Wishlist
+// AJAX Wishlist Toggle
 const wishlistForm = document.getElementById('addToWishlistForm');
 
 if (wishlistForm) {
+
     wishlistForm.addEventListener('submit', async function (e) {
         e.preventDefault();
 
+        const form = this;
         const button = document.getElementById('wishlistButton');
         const messageBox = document.getElementById('wishlistMessage');
 
+        const isWishlisted = form.dataset.wishlisted === '1';
+
         button.disabled = true;
-        button.textContent = 'Adding...';
+        button.textContent = isWishlisted ? 'Removing...' : 'Adding...';
 
         try {
-            const response = await fetch(this.action, {
+
+            const response = await fetch(form.action, {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: new FormData(this)
+                body: new FormData(form)
             });
 
             const data = await response.json();
 
-            messageBox.classList.remove('hidden');
-
             if (!response.ok || !data.success) {
-                messageBox.className =
-                    'mt-3 p-3 rounded-lg text-sm bg-red-50 text-red-700';
-
-                messageBox.textContent =
-                    data.message || 'Unable to add to wishlist.';
-            } else {
-                messageBox.className =
-                    'mt-3 p-3 rounded-lg text-sm bg-green-50 text-green-700';
-
-                messageBox.textContent = data.message;
-
-                document.querySelectorAll('[data-wishlist-count]').forEach(element => {
-                    element.textContent = data.wishlist_count;
-                    element.classList.toggle('hidden', data.wishlist_count <= 0);
-                });
+                throw new Error(data.message || 'Wishlist update failed.');
             }
 
+            // Toggle wishlist state
+            const newWishlistedState = !isWishlisted;
+
+            form.dataset.wishlisted = newWishlistedState ? '1' : '0';
+
+            if (newWishlistedState) {
+
+                form.action = form.dataset.destroyUrl;
+
+                let methodInput = form.querySelector('input[name="_method"]');
+
+                if (!methodInput) {
+                    methodInput = document.createElement('input');
+                    methodInput.type = 'hidden';
+                    methodInput.name = '_method';
+                    form.appendChild(methodInput);
+                }
+
+                methodInput.value = 'DELETE';
+
+                button.textContent = '♥ Remove From Wishlist';
+
+                button.className =
+                    'w-full font-semibold py-4 rounded-xl transition bg-red-600 text-white border border-red-600 hover:bg-red-700';
+
+            } else {
+
+                form.action = form.dataset.storeUrl;
+
+                const methodInput = form.querySelector('input[name="_method"]');
+
+                if (methodInput) {
+                    methodInput.remove();
+                }
+
+                button.textContent = '♡ Add To Wishlist';
+
+                button.className =
+                    'w-full font-semibold py-4 rounded-xl transition border border-[#24583B] text-[#24583B] hover:bg-[#F3F6ED]';
+
+            }
+
+            // Update header wishlist count
+            document.querySelectorAll('[data-wishlist-count]').forEach(element => {
+
+                element.textContent = data.wishlist_count;
+
+                element.classList.toggle(
+                    'hidden',
+                    data.wishlist_count <= 0
+                );
+
+                if (data.wishlist_count > 0) {
+                    element.classList.add('flex');
+                } else {
+                    element.classList.remove('flex');
+                }
+
+            });
+
+            messageBox.className =
+                'mt-3 p-3 rounded-lg text-sm bg-green-50 text-green-700';
+
+            messageBox.textContent = data.message;
+
         } catch (error) {
-            messageBox.classList.remove('hidden');
-            messageBox.textContent = 'Something went wrong. Please try again.';
+
+            messageBox.className =
+                'mt-3 p-3 rounded-lg text-sm bg-red-50 text-red-700';
+
+            messageBox.textContent = error.message;
+
         } finally {
+
+            messageBox.classList.remove('hidden');
+
             button.disabled = false;
-            button.textContent = '♡ Add To Wishlist';
+
         }
+
     });
+
 }
 
 console.log('Wishlist AJAX script loaded');

@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -32,5 +33,10 @@ class Telecaller extends Authenticatable
             'is_active'     => 'boolean',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    public function calls(): HasMany
+    {
+        return $this->hasMany(TelecallerCall::class);
     }
 }

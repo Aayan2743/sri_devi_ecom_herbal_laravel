@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -54,5 +55,33 @@ class Customer extends Authenticatable
     public function cart(): HasOne
     {
         return $this->hasOne(Cart::class);
+    }
+    public function telecallerCalls(): HasMany
+    {
+        return $this->hasMany(TelecallerCall::class);
+    }
+
+    public function cartItems(): HasManyThrough
+    {
+        return $this->hasManyThrough(
+            CartItem::class,
+            Cart::class,
+            'customer_id',
+            'cart_id',
+            'id',
+            'id'
+        );
+    }
+
+    public function wishlistItems(): HasManyThrough
+    {
+        return $this->hasManyThrough(
+            WishlistItem::class,
+            Wishlist::class,
+            'customer_id',
+            'wishlist_id',
+            'id',
+            'id'
+        );
     }
 }

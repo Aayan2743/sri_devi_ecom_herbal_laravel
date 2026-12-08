@@ -20,26 +20,34 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
     <div class="bg-white rounded-xl border p-5">
-        <p class="text-sm text-gray-500">Assigned Customers</p>
-        <h2 class="text-3xl font-bold text-gray-800 mt-3">0</h2>
-        <p class="text-xs text-gray-400 mt-2">Total assigned to you</p>
+        <p class="text-sm text-gray-500">Total Customers</p>
+        <h2 class="text-3xl font-bold text-gray-800 mt-3">
+            {{ $totalCustomers }}
+        </h2>
+        <p class="text-xs text-gray-400 mt-2">All registered customers</p>
     </div>
 
     <div class="bg-white rounded-xl border p-5">
         <p class="text-sm text-gray-500">Calls Completed</p>
-        <h2 class="text-3xl font-bold text-blue-600 mt-3">0</h2>
+        <h2 class="text-3xl font-bold text-blue-600 mt-3">
+            {{ $callsCompleted }}
+        </h2>
         <p class="text-xs text-gray-400 mt-2">Total completed calls</p>
     </div>
 
     <div class="bg-white rounded-xl border p-5">
         <p class="text-sm text-gray-500">Follow-ups Pending</p>
-        <h2 class="text-3xl font-bold text-orange-500 mt-3">0</h2>
-        <p class="text-xs text-gray-400 mt-2">Customers to contact</p>
+        <h2 class="text-3xl font-bold text-orange-500 mt-3">
+            {{ $followUpsPending }}
+        </h2>
+        <p class="text-xs text-gray-400 mt-2">Scheduled customer follow-ups</p>
     </div>
 
     <div class="bg-white rounded-xl border p-5">
         <p class="text-sm text-gray-500">Orders Created</p>
-        <h2 class="text-3xl font-bold text-green-600 mt-3">0</h2>
+        <h2 class="text-3xl font-bold text-green-600 mt-3">
+            {{ $ordersCreated }}
+        </h2>
         <p class="text-xs text-gray-400 mt-2">Orders created by you</p>
     </div>
 
@@ -52,10 +60,12 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
 
         <div class="border rounded-lg p-4">
-            <h4 class="font-semibold">My Customers</h4>
-            <p class="text-sm text-gray-500 mt-1">
-                View your assigned customers.
-            </p>
+            <h4 class="font-semibold">All Customers</h4>
+                    <a href="{{ route('telecaller.customers.index') }}"
+                class="flex items-center gap-3 px-4 py-2 rounded-lg hover:bg-gray-100">
+                    <i class="fas fa-users"></i>
+                    <span>All Customers</span>
+                </a>
         </div>
 
         <div class="border rounded-lg p-4">

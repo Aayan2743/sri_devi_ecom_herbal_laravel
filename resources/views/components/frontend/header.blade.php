@@ -205,16 +205,18 @@
 
         </svg>
 
-        @if($wishlistCount > 0)
-            <span class="absolute -top-1.5 -right-1.5
-                         min-w-[19px] h-[19px] px-1
-                         bg-red-600 text-white text-[10px]
-                         font-bold rounded-full
-                         flex items-center justify-center
-                         border-2 border-white">
-                {{ $wishlistCount }}
-            </span>
-        @endif
+     
+           <span data-wishlist-count
+      class="absolute -top-1.5 -right-1.5
+             min-w-[19px] h-[19px] px-1
+             bg-red-600 text-white text-[10px]
+             font-bold rounded-full
+             items-center justify-center
+             border-2 border-white
+             {{ $wishlistCount > 0 ? 'flex' : 'hidden' }}">
+    {{ $wishlistCount }}
+</span>
+        
 
     </a>
 

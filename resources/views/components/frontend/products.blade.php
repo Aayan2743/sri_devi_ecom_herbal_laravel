@@ -102,41 +102,40 @@
         );
     @endphp
 
-    <form method="POST"
-          action="{{ $isWishlisted
-            ? route('customer.wishlist.destroy', $product->id)
-            : route('customer.wishlist.store', $product->id) }}"
-          class="absolute top-3 right-3 z-10">
+   <form method="POST"
+      action="{{ $isWishlisted
+        ? route('customer.wishlist.destroy', $product->id)
+        : route('customer.wishlist.store', $product->id) }}"
+      data-wishlist-form
+      data-store-url="{{ route('customer.wishlist.store', $product->id) }}"
+      data-destroy-url="{{ route('customer.wishlist.destroy', $product->id) }}"
+      data-wishlisted="{{ $isWishlisted ? '1' : '0' }}"
+      class="absolute top-3 right-3 z-10">
 
-        @csrf
+    @csrf
 
-        @if($isWishlisted)
-            @method('DELETE')
-        @endif
+    @if($isWishlisted)
+        @method('DELETE')
+    @endif
 
-        <button
-            type="submit"
-            title="{{ $isWishlisted ? 'Remove from wishlist' : 'Add to wishlist' }}"
-            class="w-10 h-10 rounded-full bg-white
-                   border border-gray-200 shadow-lg
-                   flex items-center justify-center
-                   hover:scale-110 hover:bg-red-50
-                   transition-all duration-200">
+    <button type="submit"
+            data-wishlist-button
+            class="w-10 h-10 rounded-full bg-white border border-gray-200 shadow-lg flex items-center justify-center hover:scale-110 hover:bg-red-50 transition-all duration-200">
 
-            <svg
-                class="w-5 h-5 {{ $isWishlisted ? 'text-red-600' : 'text-red-500' }}"
-                viewBox="0 0 24 24"
-                fill="{{ $isWishlisted ? 'currentColor' : 'none' }}"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round">
+        <svg data-wishlist-icon
+             class="w-5 h-5 {{ $isWishlisted ? 'text-red-600' : 'text-red-500' }}"
+             viewBox="0 0 24 24"
+             fill="{{ $isWishlisted ? 'currentColor' : 'none' }}"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
 
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"/>
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"/>
 
-            </svg>
-        </button>
-    </form>
+        </svg>
+    </button>
+</form>
 @endauth
 
     </div>
@@ -206,4 +205,93 @@
     </section>
 
 @endforelse
+
+
+@once
+    @push('scripts')
+        <script>
+            document.addEventListener('submit', async function (e) {
+
+                const form = e.target.closest('[data-wishlist-form]');
+
+                if (!form) return;
+
+                e.preventDefault();
+
+                const button = form.querySelector('[data-wishlist-button]');
+                const icon = form.querySelector('[data-wishlist-icon]');
+
+                if (button.disabled) return;
+
+                const isWishlisted = form.dataset.wishlisted === '1';
+
+                button.disabled = true;
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: new FormData(form)
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok || !data.success) {
+                        alert(data.message || 'Wishlist update failed.');
+                        return;
+                    }
+
+                    if (isWishlisted) {
+
+                        // Remove from wishlist
+                        form.dataset.wishlisted = '0';
+                        form.action = form.dataset.storeUrl;
+
+                        form.querySelector('[name="_method"]')?.remove();
+
+                        icon.setAttribute('fill', 'none');
+                        icon.classList.remove('text-red-600');
+                        icon.classList.add('text-red-500');
+
+                        button.title = 'Add to wishlist';
+
+                    } else {
+
+                        // Add to wishlist
+                        form.dataset.wishlisted = '1';
+                        form.action = form.dataset.destroyUrl;
+
+                        const method = document.createElement('input');
+                        method.type = 'hidden';
+                        method.name = '_method';
+                        method.value = 'DELETE';
+
+                        form.appendChild(method);
+
+                        icon.setAttribute('fill', 'currentColor');
+                        icon.classList.remove('text-red-500');
+                        icon.classList.add('text-red-600');
+
+                        button.title = 'Remove from wishlist';
+                    }
+
+                    // Update wishlist count
+                    document.querySelectorAll('[data-wishlist-count]').forEach(element => {
+                        element.textContent = data.wishlist_count;
+                        element.classList.toggle('hidden', data.wishlist_count <= 0);
+                    });
+
+                } catch (error) {
+                    console.error(error);
+                    alert('Something went wrong. Please try again.');
+                } finally {
+                    button.disabled = false;
+                }
+            });
+        </script>
+    @endpush
+@endonce
 
