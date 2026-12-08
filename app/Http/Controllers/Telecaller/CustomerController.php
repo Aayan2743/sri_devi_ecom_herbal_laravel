@@ -152,4 +152,124 @@ class CustomerController extends Controller
         ));
     }
 
+    public function cart(Customer $customer)
+    {
+        $items = $customer->cartItems()
+            ->with([
+                'product.images',
+                'variant',
+            ])
+            ->latest('id')
+            ->paginate(15);
+
+        return view('telecaller.customers.cart', compact(
+            'customer',
+            'items'
+        ));
+    }
+
+    public function wishlist(Customer $customer)
+    {
+        $items = $customer->wishlistItems()
+            ->with([
+                'product.images',
+            ])
+            ->latest('id')
+            ->paginate(15);
+
+        return view('telecaller.customers.wishlist', compact(
+            'customer',
+            'items'
+        ));
+    }
+
+    public function orders(Customer $customer)
+    {
+        $orders = $customer->orders()
+            ->with('items')
+            ->latest('id')
+            ->paginate(15);
+
+        return view('telecaller.customers.orders', compact(
+            'customer',
+            'orders'
+        ));
+    }
+
+    public function addresses(Customer $customer)
+    {
+        $addresses = $customer->addresses()
+            ->latest('id')
+            ->paginate(15);
+
+        return view('telecaller.customers.addresses', compact(
+            'customer',
+            'addresses'
+        ));
+    }
+
+    // Add customer address
+    public function storeAddress(Request $request, Customer $customer)
+    {
+        $validated = $request->validate([
+            'name'          => 'required|string|max:255',
+            'mobile'        => 'required|string|max:20',
+            'address_type'  => 'nullable|string|max:50',
+            'address_line1' => 'required|string|max:255',
+            'address_line2' => 'nullable|string|max:255',
+            'landmark'      => 'nullable|string|max:255',
+            'city'          => 'required|string|max:100',
+            'state'         => 'required|string|max:100',
+            'pincode'       => 'required|string|max:20',
+            'country'       => 'required|string|max:100',
+            'is_default'    => 'nullable|boolean',
+        ]);
+
+        $validated['is_default'] = $request->boolean('is_default');
+
+        if ($validated['is_default']) {
+            $customer->addresses()->update(['is_default' => false]);
+        }
+
+        $customer->addresses()->create($validated);
+
+        return redirect()
+            ->route('telecaller.customers.addresses', $customer->id)
+            ->with('success', 'Address added successfully.');
+    }
+
+// Update customer address
+    public function updateAddress(Request $request, Customer $customer, $address)
+    {
+        $address = $customer->addresses()->findOrFail($address);
+
+        $validated = $request->validate([
+            'name'          => 'required|string|max:255',
+            'mobile'        => 'required|string|max:20',
+            'address_type'  => 'nullable|string|max:50',
+            'address_line1' => 'required|string|max:255',
+            'address_line2' => 'nullable|string|max:255',
+            'landmark'      => 'nullable|string|max:255',
+            'city'          => 'required|string|max:100',
+            'state'         => 'required|string|max:100',
+            'pincode'       => 'required|string|max:20',
+            'country'       => 'required|string|max:100',
+            'is_default'    => 'nullable|boolean',
+        ]);
+
+        $validated['is_default'] = $request->boolean('is_default');
+
+        if ($validated['is_default']) {
+            $customer->addresses()
+                ->where('id', '!=', $address->id)
+                ->update(['is_default' => false]);
+        }
+
+        $address->update($validated);
+
+        return redirect()
+            ->route('telecaller.customers.addresses', $customer->id)
+            ->with('success', 'Address updated successfully.');
+    }
+
 }

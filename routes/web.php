@@ -577,11 +577,35 @@ Route::prefix('telecaller')
             Route::get('/dashboard', [TelecallerDashboardController::class, 'index'])
                 ->name('dashboard');
 
+            // Customer Management
             Route::get('/customers', [TelecallerCustomerController::class, 'index'])
                 ->name('customers.index');
 
+// Customer Cart
+            Route::get('/customers/{customer}/cart', [TelecallerCustomerController::class, 'cart'])
+                ->name('customers.cart');
+
+// Customer Wishlist
+            Route::get('/customers/{customer}/wishlist', [TelecallerCustomerController::class, 'wishlist'])
+                ->name('customers.wishlist');
+
+// Customer Orders
+            Route::get('/customers/{customer}/orders', [TelecallerCustomerController::class, 'orders'])
+                ->name('customers.orders');
+
+// Customer Addresses
+            Route::get('/customers/{customer}/addresses', [TelecallerCustomerController::class, 'addresses'])
+                ->name('customers.addresses');
+
+// Customer Details
             Route::get('/customers/{customer}', [TelecallerCustomerController::class, 'show'])
                 ->name('customers.show');
+
+            Route::post('/customers/{customer}/addresses', [TelecallerCustomerController::class, 'storeAddress'])
+                ->name('customers.addresses.store');
+
+            Route::put('/customers/{customer}/addresses/{address}', [TelecallerCustomerController::class, 'updateAddress'])
+                ->name('customers.addresses.update');
 
         });
     });
