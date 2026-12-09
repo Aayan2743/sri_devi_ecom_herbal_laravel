@@ -23,7 +23,16 @@
     };
 @endphp
 
-<div class="space-y-6" id="checkout-builder">
+<form id="checkout-draft-form"
+      action="{{ route('telecaller.checkout.drafts.store') }}"
+      method="POST">
+
+    @csrf
+
+    <input type="hidden" name="customer_id" value="{{ $customer->id }}">
+    <input type="hidden" name="items" id="checkout-items" value="[]">
+
+    <div class="space-y-6" id="checkout-builder">
 
     {{-- HEADER --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -683,6 +692,17 @@
 
             <div class="mb-3 rounded-lg border p-4 last:mb-0">
 
+                <label class="mb-3 flex cursor-pointer items-center gap-2">
+                    <input type="radio"
+                           name="address_id"
+                           value="{{ $address->id }}"
+                           class="rounded border-gray-300 text-indigo-600"
+                           @checked($address->is_default || (!$addresses->contains('is_default', true) && $loop->first))>
+                    <span class="text-sm font-semibold text-indigo-700">
+                        Use this address
+                    </span>
+                </label>
+
                 <div class="flex flex-wrap items-center justify-between gap-2">
 
                     <p class="font-semibold text-gray-800">
@@ -727,6 +747,16 @@
 
 </div>
 
+    <div class="mt-6 flex justify-end">
+        <button type="submit"
+                id="save-draft-btn"
+                class="rounded-lg bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700">
+            <i class="fas fa-save mr-2"></i>
+            Save Draft
+        </button>
+    </div>
+
+</form>
 
 {{-- ======================================================
      JAVASCRIPT
@@ -744,6 +774,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const totalElement = document.getElementById('checkout-total');
     const discountError = document.getElementById('discount-error');
     const countElement = document.getElementById('selected-count');
+    const draftForm = document.getElementById('checkout-draft-form');
+    const checkoutItemsInput = document.getElementById('checkout-items');
 
     const money = value => '₹' + Number(value).toFixed(2);
 
@@ -1153,6 +1185,58 @@ document.addEventListener('DOMContentLoaded', function () {
     if (productSearch) {
         productSearch.addEventListener('input', filterCatalogue);
     }
+
+    // Prepare selected products and submit the draft.
+    draftForm.addEventListener('submit', function (event) {
+
+        const selected = getSelectedItems();
+
+        if (selected.length === 0) {
+            event.preventDefault();
+            alert('Please select at least one product.');
+            return;
+        }
+
+        const address = document.querySelector(
+            'input[name="address_id"]:checked'
+        );
+
+        if (!address) {
+            event.preventDefault();
+            alert('Please select a customer address.');
+            return;
+        }
+
+        const subtotal = calculateSubtotal();
+        const discount = Math.max(0, Number(discountInput?.value) || 0);
+
+        if (discount > subtotal) {
+            event.preventDefault();
+            alert('Discount cannot be greater than subtotal.');
+            return;
+        }
+
+        const items = selected.map(input => ({
+            product_id: Number(input.dataset.productId),
+            product_variant_id: input.dataset.variantId
+                ? Number(input.dataset.variantId)
+                : null,
+            quantity: Math.max(
+                1,
+                Math.min(
+                    999,
+                    Number(
+                        input.dataset.selectedQuantity ||
+                        input.dataset.quantity ||
+                        1
+                    )
+                )
+            ),
+            source: input.dataset.source || 'manual'
+        }));
+
+        checkoutItemsInput.value = JSON.stringify(items);
+    });
 
     // Initial state
     renderSelection();

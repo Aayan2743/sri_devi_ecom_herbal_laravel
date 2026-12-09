@@ -40,4 +40,23 @@ class RazorpayService
 
         return true;
     }
+
+/**
+ * Create Razorpay order for telecaller checkout.
+ */
+    public function createCheckoutOrder($checkout, $payment)
+    {
+        return $this->api->order->create([
+            'receipt'  => 'TC-' . $payment->id,
+            'amount'   => (int) round($checkout->total_amount * 100),
+            'currency' => config('services.razorpay.currency', 'INR'),
+            'notes'    => [
+                'checkout_id'     => (string) $checkout->id,
+                'payment_id'      => (string) $payment->id,
+                'payment_link_id' => (string) $payment->telecaller_checkout_payment_link_id,
+                'customer_id'     => (string) $checkout->customer_id,
+            ],
+        ]);
+    }
+
 }

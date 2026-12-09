@@ -146,7 +146,7 @@
     </a>
                     <a href="#" class="submenu-link">Addresses</a>
                     <a href="#" class="submenu-link">Affiliate Marketers</a>
-                    <a href="#" class="submenu-link">Telecallers</a>
+                    <a href="{{ route('admin.telecallers.index') }}" class="submenu-link">Telecallers</a>
                 </div>
             </div>
 

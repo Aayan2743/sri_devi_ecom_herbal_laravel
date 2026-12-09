@@ -18,6 +18,7 @@ class Payment extends Model
         'failure_reason',
         'gateway_response',
         'paid_at',
+        'telecaller_checkout_payment_link_id',
     ];
 
     protected function casts(): array
@@ -33,4 +34,13 @@ class Payment extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function telecallerCheckoutPaymentLink(): BelongsTo
+    {
+        return $this->belongsTo(
+            \App\Models\TelecallerCheckoutPaymentLink::class,
+            'telecaller_checkout_payment_link_id'
+        );
+    }
+
 }

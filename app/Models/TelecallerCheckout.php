@@ -68,11 +68,22 @@ class TelecallerCheckout extends Model
         return $this->expires_at !== null
         && $this->expires_at->isPast();
     }
-
     public function isUsable(): bool
     {
-        return $this->status === 'pending'
+        return in_array($this->status, [
+            'draft',
+            'link_generated',
+            'follow_up',
+        ], true)
         && ! $this->isExpired()
         && $this->order_id === null;
+    }
+
+    public function paymentLinks()
+    {
+        return $this->hasMany(
+            \App\Models\TelecallerCheckoutPaymentLink::class,
+            'telecaller_checkout_id'
+        )->latest();
     }
 }

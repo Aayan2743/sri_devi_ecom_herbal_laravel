@@ -94,6 +94,16 @@ Route::patch('/cart/update/{key}', [CartController::class, 'update'])
 Route::delete('/cart/remove/{key}', [CartController::class, 'remove'])
     ->name('cart.remove');
 
+Route::get('/checkout/payment/{token}', [
+    TelecallerCheckoutController::class,
+    'showPaymentPage',
+])->name('checkout.payment.show');
+
+Route::post(
+    '/checkout/payment/{token}/razorpay/order',
+    [TelecallerCheckoutController::class, 'createRazorpayOrder']
+)->name('checkout.payment.razorpay.order');
+
 /*
 |--------------------------------------------------------------------------
 | Customer Guest Routes
@@ -634,6 +644,19 @@ Route::prefix('telecaller')
                 TelecallerCheckoutController::class,
                 'updateDraft',
             ])->name('checkout.drafts.update');
+
+            Route::get('/checkout/drafts/{checkout}/edit',
+                [TelecallerCheckoutController::class, 'editDraft']
+            )->name('checkout.drafts.edit');
+
+            Route::put('/checkout/drafts/{checkout}',
+                [TelecallerCheckoutController::class, 'updateDraft']
+            )->name('checkout.drafts.update');
+
+            Route::post(
+                '/checkout/drafts/{checkout}/generate-payment-link',
+                [TelecallerCheckoutController::class, 'generatePaymentLink']
+            )->name('checkout.drafts.payment-link');
 
         });
     });

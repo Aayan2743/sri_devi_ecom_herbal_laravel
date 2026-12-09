@@ -79,6 +79,16 @@
                 <span>My Orders</span>
             </a>
 
+            <a href="{{ route('telecaller.checkout.drafts') }}"
+   class="flex items-center gap-3 px-4 py-3 rounded-lg transition
+   {{ request()->routeIs('telecaller.checkout.drafts*')
+        ? 'bg-green-50 text-green-700 font-semibold'
+        : 'text-gray-600 hover:bg-gray-100' }}">
+
+    <span class="text-lg">📋</span>
+    <span>Checkout Drafts</span>
+</a>
+
             <a href="#"
                class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
                 <span class="text-lg">📊</span>
