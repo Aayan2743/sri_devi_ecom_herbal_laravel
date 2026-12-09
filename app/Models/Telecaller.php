@@ -39,4 +39,10 @@ class Telecaller extends Authenticatable
     {
         return $this->hasMany(TelecallerCall::class);
     }
+
+    public function callLogs(): HasMany
+    {
+        return $this->hasMany(CustomerCallLog::class)
+            ->latest();
+    }
 }

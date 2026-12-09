@@ -81,8 +81,11 @@ class CustomerController extends Controller
 
     public function show(Customer $customer)
     {
+
         // Customer order statistics
         $customer->loadCount('orders');
+
+        $customer->load('callLogs.telecaller');
 
         $customer->loadSum([
             'orders as total_spent' => function ($query) {

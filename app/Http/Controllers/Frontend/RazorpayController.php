@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\TelecallerCheckout;
+use App\Models\TelecallerCheckoutPaymentLink;
 use App\Services\RazorpayService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -250,5 +252,163 @@ class RazorpayController extends Controller
             'order',
             'payment'
         ));
+    }
+
+    /**
+     * Verify Razorpay payment for a telecaller checkout link.
+     */
+    public function verifyRazorpayPayment(
+        Request $request,
+        string $token,
+        RazorpayService $razorpay
+    ) {
+        if (! preg_match('/^[A-Za-z0-9]{64}$/', $token)) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'local_payment_id'    => ['required', 'integer'],
+            'razorpay_payment_id' => ['required', 'string'],
+            'razorpay_order_id'   => ['required', 'string'],
+            'razorpay_signature'  => ['required', 'string'],
+        ]);
+
+        try {
+            // Find the payment link.
+            $paymentLink = TelecallerCheckoutPaymentLink::query()
+                ->where('token_hash', hash('sha256', $token))
+                ->firstOrFail();
+
+            // Find the payment created for this exact link.
+            $payment = Payment::query()
+                ->whereKey($validated['local_payment_id'])
+                ->where('telecaller_checkout_payment_link_id', $paymentLink->id)
+                ->where('payment_gateway', 'razorpay')
+                ->firstOrFail();
+
+            // Confirm the Razorpay order ID matches our database.
+            if (
+                $payment->gateway_order_id !==
+                $validated['razorpay_order_id']
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Invalid Razorpay order.',
+                ], 422);
+            }
+
+            // Verify Razorpay signature on the server.
+            $signatureValid = $razorpay->verifyPayment([
+                'razorpay_order_id'   => $validated['razorpay_order_id'],
+                'razorpay_payment_id' => $validated['razorpay_payment_id'],
+                'razorpay_signature'  => $validated['razorpay_signature'],
+            ]);
+
+            if (! $signatureValid) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment signature verification failed.',
+                ], 422);
+            }
+
+            // Fetch payment directly from Razorpay.
+            $gatewayPayment = $razorpay->fetchPayment(
+                $validated['razorpay_payment_id']
+            );
+
+            // Confirm payment belongs to the same Razorpay order.
+            if (
+                $gatewayPayment['order_id'] !== $payment->gateway_order_id
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment order mismatch.',
+                ], 422);
+            }
+
+            // Confirm exact amount and currency.
+            $expectedAmount = (int) round((float) $payment->amount * 100);
+
+            if (
+                (int) $gatewayPayment['amount'] !== $expectedAmount ||
+                $gatewayPayment['currency'] !== $payment->currency
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment amount or currency mismatch.',
+                ], 422);
+            }
+
+            // Only captured payments are accepted.
+            if ($gatewayPayment['status'] !== 'captured') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment has not been captured yet.',
+                ], 422);
+            }
+
+            // Save verified payment safely.
+            DB::transaction(function () use (
+                $payment,
+                $paymentLink,
+                $validated,
+                $gatewayPayment
+            ) {
+                $lockedPayment = Payment::query()
+                    ->whereKey($payment->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $lockedCheckout = TelecallerCheckout::query()
+                    ->whereKey($paymentLink->telecaller_checkout_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Prevent a second payment from being applied.
+                if ($lockedPayment->status === 'paid') {
+                    return;
+                }
+
+                if (
+                    $lockedCheckout->status !== 'draft' ||
+                    $lockedCheckout->order_id
+                ) {
+                    throw ValidationException::withMessages([
+                        'payment' => 'This checkout is no longer payable.',
+                    ]);
+                }
+
+                $lockedPayment->update([
+                    'status'             => 'paid',
+                    'gateway_payment_id' => $validated['razorpay_payment_id'],
+                    'transaction_id'     => $validated['razorpay_payment_id'],
+                    'gateway_response'   => [
+                        'payment' => $gatewayPayment->toArray(),
+                    ],
+                    'paid_at'            => now(),
+                ]);
+
+                $paymentLink->update([
+                    'status'  => 'used',
+                    'used_at' => now(),
+                ]);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Payment successfully verified.',
+            ]);
+
+        } catch (ValidationException $e) {
+            throw $e;
+
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to verify payment. Please contact support.',
+            ], 500);
+        }
     }
 }

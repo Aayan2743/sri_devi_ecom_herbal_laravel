@@ -57,11 +57,19 @@
                 <span>My Customers</span>
             </a>
 
-            <a href="#"
-               class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
-                <span class="text-lg">☎</span>
-                <span>Call History</span>
-            </a>
+          
+
+
+
+               <a href="{{ route('telecaller.calling-records.index') }}"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg transition
+                {{ request()->routeIs('telecaller.orders.index*')
+                        ? 'bg-green-50 text-green-700 font-semibold'
+                        : 'text-gray-600 hover:bg-gray-100' }}">
+
+                    <span class="text-lg">☎</span>
+                    <span>Call History</span>
+                </a>
 
             <a href="#"
                class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
@@ -73,27 +81,44 @@
                 Sales Management
             </p>
 
-            <a href="#"
-               class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
-                <span class="text-lg">▤</span>
-                <span>My Orders</span>
-            </a>
+          
+
+             <a href="{{ route('telecaller.orders.index') }}"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg transition
+                {{ request()->routeIs('telecaller.orders.index*')
+                        ? 'bg-green-50 text-green-700 font-semibold'
+                        : 'text-gray-600 hover:bg-gray-100' }}">
+
+                    <span class="text-lg">📋</span>
+                    <span>My Orders</span>
+                </a>
 
             <a href="{{ route('telecaller.checkout.drafts') }}"
-   class="flex items-center gap-3 px-4 py-3 rounded-lg transition
-   {{ request()->routeIs('telecaller.checkout.drafts*')
-        ? 'bg-green-50 text-green-700 font-semibold'
-        : 'text-gray-600 hover:bg-gray-100' }}">
+                class="flex items-center gap-3 px-4 py-3 rounded-lg transition
+                {{ request()->routeIs('telecaller.checkout.drafts*')
+                        ? 'bg-green-50 text-green-700 font-semibold'
+                        : 'text-gray-600 hover:bg-gray-100' }}">
 
-    <span class="text-lg">📋</span>
-    <span>Checkout Drafts</span>
-</a>
+                    <span class="text-lg">📋</span>
+                    <span>Checkout Drafts</span>
+                </a>
 
             <a href="#"
                class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
                 <span class="text-lg">📊</span>
                 <span>My Reports</span>
             </a>
+
+            <a href="{{ route('telecaller.calling-records.index') }}"
+   class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-green-50">
+    <i class="fas fa-phone-volume w-5"></i>
+    <span>Calling Records</span>
+</a>
+
+
+
+
+         
 
         </nav>
 

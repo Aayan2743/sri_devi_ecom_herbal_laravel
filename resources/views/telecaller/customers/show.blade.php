@@ -195,6 +195,58 @@
 
     </div>
 
+
+    {{-- Customer Call History --}}
+<div class="bg-white border border-gray-200 rounded-xl p-4">
+
+    <h3 class="text-sm font-semibold text-gray-800 mb-4">
+        <i class="fas fa-phone text-green-600 mr-2"></i>
+        Customer Call History
+    </h3>
+
+    @forelse($customer->callLogs as $call)
+
+        <div class="border rounded-lg p-3 mb-3">
+
+            <p class="font-semibold text-gray-800">
+                {{ ucfirst($call->call_type) }} Call
+            </p>
+
+            <p class="text-xs text-gray-500 mt-1">
+                {{ $call->created_at->format('d M Y, h:i A') }}
+            </p>
+
+            <p class="text-sm mt-2">
+                Status: {{ ucfirst($call->call_status) }}
+            </p>
+
+            <p class="text-sm">
+                Outcome: {{ ucfirst(str_replace('_', ' ', $call->call_outcome)) }}
+            </p>
+
+            <p class="text-sm">
+                Remarks: {{ $call->remarks ?? '-' }}
+            </p>
+
+            @if($call->next_followup_at)
+                <p class="text-sm text-orange-600 mt-2">
+                    Next Follow-up:
+                    {{ $call->next_followup_at->format('d M Y, h:i A') }}
+                </p>
+            @endif
+
+        </div>
+
+    @empty
+
+        <p class="text-sm text-gray-500 text-center py-5">
+            No call history available.
+        </p>
+
+    @endforelse
+
+</div>
+
     {{-- Delivery Addresses Preview --}}
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
 
@@ -279,6 +331,13 @@
                         <p class="text-xs text-gray-500 mt-1">
                             {{ $order->created_at?->format('d M Y, h:i A') }}
                         </p>
+
+                        <p class="text-xs text-gray-500 mt-1">
+    Telecaller:
+    <strong class="text-gray-700">
+        {{ $call->telecaller->name ?? 'Unknown' }}
+    </strong>
+</p>
                     </div>
 
                     <div class="text-right">

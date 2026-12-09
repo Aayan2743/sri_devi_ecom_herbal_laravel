@@ -59,4 +59,9 @@ class RazorpayService
         ]);
     }
 
+    public function fetchPayment(string $paymentId)
+    {
+        return $this->api->payment->fetch($paymentId);
+    }
+
 }

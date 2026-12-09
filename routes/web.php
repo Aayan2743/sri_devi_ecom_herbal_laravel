@@ -33,6 +33,7 @@ use App\Http\Controllers\Frontend\ProductControllers;
 use App\Http\Controllers\Frontend\RazorpayController;
 use App\Http\Controllers\Telecaller\AuthController as TelecallerAuthController;
 use App\Http\Controllers\Telecaller\CheckoutController as TelecallerCheckoutController;
+use App\Http\Controllers\Telecaller\CustomerCallLogController;
 use App\Http\Controllers\Telecaller\CustomerController as TelecallerCustomerController;
 use App\Http\Controllers\Telecaller\DashboardController as TelecallerDashboardController;
 
@@ -103,6 +104,16 @@ Route::post(
     '/checkout/payment/{token}/razorpay/order',
     [TelecallerCheckoutController::class, 'createRazorpayOrder']
 )->name('checkout.payment.razorpay.order');
+
+Route::post(
+    '/checkout/payment/{token}/razorpay/verify',
+    [TelecallerCheckoutController::class, 'verifyRazorpayPayment']
+)->name('checkout.payment.razorpay.verify');
+
+Route::get('/checkout/payment-success/{order}', [
+    TelecallerCheckoutController::class,
+    'paymentSuccess',
+])->name('checkout.payment.success');
 
 /*
 |--------------------------------------------------------------------------
@@ -618,6 +629,11 @@ Route::prefix('telecaller')
             Route::put('/customers/{customer}/addresses/{address}', [TelecallerCustomerController::class, 'updateAddress'])
                 ->name('customers.addresses.update');
 
+            Route::get('/my-orders', [
+                TelecallerCheckoutController::class,
+                'myOrders',
+            ])->name('orders.index');
+
             Route::get(
                 '/customers/{customer}/checkout/create',
                 [TelecallerCheckoutController::class, 'create']
@@ -657,6 +673,35 @@ Route::prefix('telecaller')
                 '/checkout/drafts/{checkout}/generate-payment-link',
                 [TelecallerCheckoutController::class, 'generatePaymentLink']
             )->name('checkout.drafts.payment-link');
+
+            Route::post('/customers/lookup', [
+                CustomerCallLogController::class,
+                'lookupCustomer',
+            ])->name('customers.lookup');
+
+            Route::post('/customers/register', [
+                CustomerCallLogController::class,
+                'registerCustomer',
+            ])->name('customers.register');
+
+            Route::post('/customers/call-log', [
+                CustomerCallLogController::class,
+                'storeCall',
+            ])->name('customers.call-log.store');
+
+            Route::get('/calling-records', [
+                CustomerCallLogController::class,
+                'index',
+            ])->name('calling-records.index');
+
+            Route::post('/customers/lookup', [CustomerCallLogController::class, 'lookupCustomer'])
+                ->name('customers.lookup');
+
+            Route::post('/customers/register', [CustomerCallLogController::class, 'registerCustomer'])
+                ->name('customers.register');
+
+            Route::post('/customers/call-log', [CustomerCallLogController::class, 'storeCall'])
+                ->name('customers.call-log.store');
 
         });
     });

@@ -8,6 +8,7 @@
     <title>Checkout | Sri Devi Herbals</title>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <meta name="csrf-token" content="{{ csrf_token() }}">
 </head>
 
 <body class="min-h-screen bg-gray-50">
@@ -223,19 +224,22 @@
 
             </div>
 
-            <div class="mt-6">
-              <button
-    type="button"
-    id="razorpay-pay-button"
-    class="group flex w-full items-center justify-center gap-3 rounded-xl
-           bg-green-700 px-6 py-4 text-white shadow-lg
-           transition hover:bg-green-800"
-> Pay</button>
+        <div class="mt-6">
+    <button
+        type="button"
+        id="razorpay-pay-button"
+        class="flex w-full items-center justify-center rounded-xl
+               bg-green-700 px-6 py-4 font-semibold text-white
+               shadow-lg transition hover:bg-green-800
+               disabled:cursor-not-allowed disabled:opacity-60"
+    >
+        Pay ₹{{ number_format($checkout->total_amount, 2) }}
+    </button>
 
-                <p class="mt-3 text-center text-xs text-gray-500">
-                    Payment is not available yet. Please contact the store.
-                </p>
-            </div>
+    <p id="payment-message" class="mt-3 text-center text-sm text-gray-500">
+        Secure payment powered by Razorpay.
+    </p>
+</div>
 
         </section>
 
@@ -244,6 +248,145 @@
         </p>
 
     </main>
+
+
+
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const payButton = document.getElementById('razorpay-pay-button');
+    const message = document.getElementById('payment-message');
+
+    if (!payButton) return;
+
+    payButton.addEventListener('click', async function () {
+
+        payButton.disabled = true;
+        payButton.textContent = 'Please wait...';
+
+        try {
+            const response = await fetch(
+                @json(route('checkout.payment.razorpay.order', ['token' => request()->route('token')])),
+                {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                    },
+                    body: JSON.stringify({})
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Unable to create payment order.');
+            }
+
+            const options = {
+                key: data.key,
+                amount: data.amount,
+                currency: data.currency,
+                name: data.name,
+                description: data.description,
+                order_id: data.razorpay_order_id,
+
+                prefill: {
+                    name: @json($checkout->customer->name),
+                    contact: @json($checkout->customer->mobile),
+                    email: @json($checkout->customer->email ?? '')
+                },
+
+                theme: {
+                    color: '#15803d'
+                },
+
+                modal: {
+                    ondismiss: function () {
+                        payButton.disabled = false;
+                        payButton.textContent = 'Pay ₹{{ number_format($checkout->total_amount, 2) }}';
+                    }
+                },
+
+                handler: async function (paymentResponse) {
+
+                    payButton.textContent = 'Verifying payment...';
+                    payButton.disabled = true;
+
+                    try {
+                        const verifyResponse = await fetch(
+                            @json(route('checkout.payment.razorpay.verify', ['token' => request()->route('token')])),
+                            {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                                },
+                                body: JSON.stringify({
+                                    local_payment_id: data.payment_id,
+                                    razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                                    razorpay_order_id: paymentResponse.razorpay_order_id,
+                                    razorpay_signature: paymentResponse.razorpay_signature
+                                })
+                            }
+                        );
+
+                        const result = await verifyResponse.json();
+
+                        if (!verifyResponse.ok || !result.success) {
+                            throw new Error(result.message || 'Payment verification failed.');
+                        }
+
+                        if (result.redirect_url) {
+                            window.location.href = result.redirect_url;
+                            return;
+                        }
+
+                        throw new Error('Payment verified, but redirect URL was not returned.');
+
+                    } catch (error) {
+                        console.error(error);
+
+                        message.textContent = error.message;
+                        message.className = 'mt-3 text-center text-sm text-red-600';
+
+                        payButton.disabled = false;
+                        payButton.textContent = 'Retry Verification';
+                    }
+                }
+            };
+
+            const razorpay = new Razorpay(options);
+
+            razorpay.on('payment.failed', function (response) {
+                message.textContent =
+                    response.error.description || 'Payment failed. Please try again.';
+
+                message.className = 'mt-3 text-center text-sm text-red-600';
+
+                payButton.disabled = false;
+                payButton.textContent = 'Pay ₹{{ number_format($checkout->total_amount, 2) }}';
+            });
+
+            razorpay.open();
+
+        } catch (error) {
+            console.error(error);
+
+            message.textContent = error.message || 'Something went wrong.';
+            message.className = 'mt-3 text-center text-sm text-red-600';
+
+            payButton.disabled = false;
+            payButton.textContent = 'Pay ₹{{ number_format($checkout->total_amount, 2) }}';
+        }
+    });
+});
+</script>
 
 </body>
 </html>

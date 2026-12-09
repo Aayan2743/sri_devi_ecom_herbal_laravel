@@ -4,16 +4,19 @@ namespace App\Http\Controllers\Telecaller;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\TelecallerCheckout;
 use App\Models\TelecallerCheckoutPaymentLink;
+use App\Services\OrderNumberService;
 use App\Services\RazorpayService;
+// use App\Models\TelecallerCheckoutPaymentLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-// use App\Models\TelecallerCheckoutPaymentLink;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -876,6 +879,326 @@ class CheckoutController extends Controller
                 'message' => 'Unable to initiate payment. Please try again.',
             ], 500);
         }
+    }
+
+    public function verifyRazorpayPayment(
+        Request $request,
+        string $token,
+        RazorpayService $razorpay
+    ) {
+        if (! preg_match('/^[A-Za-z0-9]{64}$/', $token)) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'local_payment_id'    => ['required', 'integer'],
+            'razorpay_payment_id' => ['required', 'string'],
+            'razorpay_order_id'   => ['required', 'string'],
+            'razorpay_signature'  => ['required', 'string'],
+        ]);
+
+        try {
+            $paymentLink = TelecallerCheckoutPaymentLink::query()
+                ->where('token_hash', hash('sha256', $token))
+                ->where('status', 'active')
+                ->firstOrFail();
+
+            if ($paymentLink->expires_at && $paymentLink->expires_at->isPast()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment link has expired.',
+                ], 410);
+            }
+
+            $payment = Payment::query()
+                ->whereKey($validated['local_payment_id'])
+                ->where('telecaller_checkout_payment_link_id', $paymentLink->id)
+                ->where('payment_gateway', 'razorpay')
+                ->firstOrFail();
+
+            if ($payment->status === 'paid') {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Payment already verified.',
+                ]);
+            }
+
+            if (
+                $payment->status !== 'pending' ||
+                $payment->gateway_order_id !== $validated['razorpay_order_id']
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Invalid or inactive payment.',
+                ], 422);
+            }
+
+            // Verify Razorpay signature.
+            $razorpay->verifyPayment([
+                'razorpay_order_id'   => $validated['razorpay_order_id'],
+                'razorpay_payment_id' => $validated['razorpay_payment_id'],
+                'razorpay_signature'  => $validated['razorpay_signature'],
+            ]);
+
+            // Fetch payment directly from Razorpay.
+            $gatewayPayment = $razorpay->fetchPayment(
+                $validated['razorpay_payment_id']
+            );
+
+            if (
+                $gatewayPayment['order_id'] !== $payment->gateway_order_id ||
+                (int) $gatewayPayment['amount'] !==
+                (int) round((float) $payment->amount * 100) ||
+                $gatewayPayment['currency'] !== $payment->currency ||
+                $gatewayPayment['status'] !== 'captured'
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Razorpay payment details do not match.',
+                ], 422);
+            }
+
+            $order = DB::transaction(function () use (
+                $payment,
+                $paymentLink,
+                $validated,
+                $gatewayPayment
+            ) {
+                // Lock payment record
+                $lockedPayment = Payment::query()
+                    ->whereKey($payment->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Lock checkout
+                $lockedCheckout = TelecallerCheckout::query()
+                    ->with('items')
+                    ->whereKey($paymentLink->telecaller_checkout_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Lock payment link
+                $lockedLink = TelecallerCheckoutPaymentLink::query()
+                    ->whereKey($paymentLink->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Idempotency: order already created
+                if ($lockedCheckout->order_id) {
+                    return Order::findOrFail($lockedCheckout->order_id);
+                }
+
+                if (
+                    $lockedPayment->status !== 'pending' ||
+                    $lockedCheckout->status !== 'draft' ||
+                    $lockedLink->status !== 'active' ||
+                    ($lockedLink->expires_at && $lockedLink->expires_at->isPast()) ||
+                    $lockedPayment->gateway_order_id !== $validated['razorpay_order_id']
+                ) {
+                    throw ValidationException::withMessages([
+                        'payment' => 'Checkout is no longer payable.',
+                    ]);
+                }
+
+                // Create final order
+                $order = Order::create([
+                    'order_number'             => app(OrderNumberService::class)->generate('telecaller'),
+
+                    'customer_id'              => $lockedCheckout->customer_id,
+                    'address_id'               => $lockedCheckout->address_id,
+
+                    'subtotal'                 => $lockedCheckout->subtotal,
+                    'shipping_charge'          => $lockedCheckout->shipping_charge,
+                    'discount'                 => $lockedCheckout->discount,
+                    'tax_amount'               => $lockedCheckout->tax_amount,
+                    'total_amount'             => $lockedCheckout->total_amount,
+
+                    'payment_method'           => 'razorpay',
+                    'payment_status'           => 'paid',
+                    'order_status'             => 'pending',
+
+                    // The telecaller who generated this payment link
+                    'created_by_telecaller_id' => $lockedLink->generated_by_telecaller_id,
+                ]);
+
+                // Create order items and deduct stock
+                foreach ($lockedCheckout->items as $checkoutItem) {
+
+                    $product = Product::query()
+                        ->whereKey($checkoutItem->product_id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    $hsnCode = $product->hsn_code;
+
+                    // Variant product
+                    if ($checkoutItem->product_variant_id) {
+
+                        $stockItem = ProductVariant::query()
+                            ->whereKey($checkoutItem->product_variant_id)
+                            ->where('product_id', $product->id)
+                            ->lockForUpdate()
+                            ->firstOrFail();
+
+                        if ($stockItem->manage_stock) {
+                            if ($stockItem->stock_quantity < $checkoutItem->quantity) {
+                                throw ValidationException::withMessages([
+                                    'stock' => "Insufficient stock for {$checkoutItem->product_name} - {$checkoutItem->variant_name}.",
+                                ]);
+                            }
+
+                            $stockItem->decrement(
+                                'stock_quantity',
+                                $checkoutItem->quantity
+                            );
+                        }
+                    } else {
+                        // Simple product
+                        $stockItem = $product;
+
+                        if ($stockItem->manage_stock) {
+                            if ($stockItem->stock_quantity < $checkoutItem->quantity) {
+                                throw ValidationException::withMessages([
+                                    'stock' => "Insufficient stock for {$checkoutItem->product_name}.",
+                                ]);
+                            }
+
+                            $stockItem->decrement(
+                                'stock_quantity',
+                                $checkoutItem->quantity
+                            );
+                        }
+                    }
+
+                    OrderItem::create([
+                        'order_id'           => $order->id,
+                        'product_id'         => $checkoutItem->product_id,
+                        'product_variant_id' => $checkoutItem->product_variant_id,
+
+                        'product_name'       => $checkoutItem->product_name,
+                        'variant_name'       => $checkoutItem->variant_name,
+                        'sku'                => $checkoutItem->sku,
+                        'hsn_code'           => $hsnCode,
+
+                        'price'              => $checkoutItem->unit_price,
+                        'quantity'           => $checkoutItem->quantity,
+                        'total'              => $checkoutItem->line_total,
+                    ]);
+                }
+
+                // Update payment
+                $lockedPayment->update([
+                    'order_id'           => $order->id,
+                    'status'             => 'paid',
+                    'gateway_payment_id' => $validated['razorpay_payment_id'],
+                    'transaction_id'     => $validated['razorpay_payment_id'],
+                    'gateway_response'   => [
+                        'payment' => $gatewayPayment->toArray(),
+                    ],
+                    'paid_at'            => now(),
+                ]);
+
+                // Update checkout
+                $lockedCheckout->update([
+                    'order_id' => $order->id,
+                    'status'   => 'paid',
+                    'paid_at'  => now(),
+                ]);
+
+                // Mark payment link as used
+                $lockedLink->update([
+                    'status'  => 'used',
+                    'used_at' => now(),
+                ]);
+                return $order;
+            });
+
+            return response()->json([
+                'success'      => true,
+                'message'      => 'Payment successful. Your order has been placed.',
+                'redirect_url' => route('checkout.payment.success', [
+                    'order' => $order->id,
+                ]),
+            ]);
+
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors'  => $e->errors(),
+            ], 422);
+        }
+    }
+
+    public function paymentSuccess(Order $order)
+    {
+        if ($order->payment_status !== 'paid') {
+            abort(404);
+        }
+
+        return view('frontend.checkout.payment-success', compact('order'));
+    }
+
+    public function myOrders(Request $request)
+    {
+        $validated = $request->validate([
+            'search'         => ['nullable', 'string', 'max:100'],
+            'payment_status' => ['nullable', 'in:pending,paid,failed,refunded'],
+            'order_status'   => ['nullable', 'in:pending,confirmed,processing,shipped,delivered,cancelled'],
+            'date_from'      => ['nullable', 'date'],
+            'date_to'        => ['nullable', 'date', 'after_or_equal:date_from'],
+        ]);
+
+        $query = Order::query()
+            ->where(
+                'created_by_telecaller_id',
+                Auth::guard('telecaller')->id()
+            )
+            ->with([
+                'customer',
+                'address',
+                'items',
+                'payments',
+                'shipments',
+            ])
+            ->latest('id');
+
+        // Search order, customer, mobile, product and SKU
+        if (! empty($validated['search'])) {
+            $search = $validated['search'];
+
+            $query->where(function ($q) use ($search) {
+                $q->where('order_number', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($customerQuery) use ($search) {
+                        $customerQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('items', function ($itemQuery) use ($search) {
+                        $itemQuery->where('product_name', 'like', "%{$search}%")
+                            ->orWhere('sku', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if (! empty($validated['payment_status'])) {
+            $query->where('payment_status', $validated['payment_status']);
+        }
+
+        if (! empty($validated['order_status'])) {
+            $query->where('order_status', $validated['order_status']);
+        }
+
+        if (! empty($validated['date_from'])) {
+            $query->whereDate('created_at', '>=', $validated['date_from']);
+        }
+
+        if (! empty($validated['date_to'])) {
+            $query->whereDate('created_at', '<=', $validated['date_to']);
+        }
+
+        $orders = $query->paginate(15)->withQueryString();
+
+        return view('telecaller.orders.index', compact('orders'));
     }
 
 }

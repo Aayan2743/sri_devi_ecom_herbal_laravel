@@ -84,4 +84,10 @@ class Customer extends Authenticatable
             'id'
         );
     }
+
+    public function callLogs(): HasMany
+    {
+        return $this->hasMany(CustomerCallLog::class)
+            ->latest();
+    }
 }
