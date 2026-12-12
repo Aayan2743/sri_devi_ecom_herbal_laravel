@@ -23,16 +23,19 @@ class ViewServiceProvider extends ServiceProvider
     {
         View::composer('layouts.frontend', function ($view) {
 
-            $categories = Cache::remember('home_categories', 3600, function () {
-                return Category::query()
-                    ->select('id', 'name', 'slug', 'image', 'sort_order')
-                    ->where('is_active', true)
-                    ->whereNull('parent_id')
-                    ->orderBy('sort_order')
-                    ->orderBy('name')
-                    ->limit(8)
-                    ->get();
-            });
+            $categories = Cache::remember(
+                'home_categories_v2',
+                now()->addMinutes(10),
+                function () {
+                    return Category::query()
+                        ->select('id', 'name', 'slug', 'image', 'sort_order')
+                        ->where('is_active', true)
+                        ->whereNull('parent_id')
+                        ->orderBy('sort_order')
+                        ->orderBy('name')
+                        ->get();
+                }
+            );
 
             $view->with('categories', $categories);
         });
