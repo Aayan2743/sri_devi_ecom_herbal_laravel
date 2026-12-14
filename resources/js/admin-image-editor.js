@@ -175,7 +175,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function addProductImage(editor, blob) {
         const outputs = editor.querySelector("[data-product-image-outputs]");
-
         const previews = editor.querySelector("[data-product-image-previews]");
 
         if (!outputs || !previews) {
@@ -184,26 +183,40 @@ document.addEventListener("DOMContentLoaded", () => {
             );
         }
 
+        // Match the filename and MIME type to the actual blob.
+        const mimeType = blob.type || "image/png";
+
+        const extension = {
+            "image/webp": "webp",
+            "image/png": "png",
+            "image/jpeg": "jpg",
+        }[mimeType];
+
+        if (!extension) {
+            throw new Error("Unsupported cropped image format.");
+        }
+
         const file = new File(
             [blob],
-            `product-${Date.now()}-${Math.random().toString(36).slice(2)}.webp`,
-            { type: "image/webp" },
+            `product-${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`,
+            {
+                type: mimeType,
+                lastModified: Date.now(),
+            },
         );
 
-        // Create an uploadable file input.
         const transfer = new DataTransfer();
         transfer.items.add(file);
 
         const hiddenInput = document.createElement("input");
         hiddenInput.type = "file";
         hiddenInput.name = "images[]";
-        hiddenInput.accept = "image/webp";
+        hiddenInput.accept = "image/jpeg,image/png,image/webp";
         hiddenInput.hidden = true;
         hiddenInput.files = transfer.files;
 
         outputs.appendChild(hiddenInput);
 
-        // Show the cropped image preview.
         const imageUrl = URL.createObjectURL(blob);
         productPreviewUrls.push(imageUrl);
 
@@ -218,7 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const label = document.createElement("p");
         label.className = "px-2 py-1 text-xs text-green-700";
-        label.textContent = "WebP ready";
+        label.textContent = "Ready to upload";
 
         previewCard.appendChild(image);
         previewCard.appendChild(label);

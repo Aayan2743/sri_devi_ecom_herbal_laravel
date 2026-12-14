@@ -19,15 +19,18 @@ class Product extends Model
         'description',
         'price',
         'sale_price',
+        'purchase_cost',
         'tax_rate',
         'tax_inclusive',
         'seo_title',
         'meta_description',
+        'seo_tags',
         'is_featured',
         'is_active',
         'sort_order',
         'stock_quantity',
         'manage_stock',
+        'video_url',
     ];
 
     protected function casts(): array
@@ -35,7 +38,9 @@ class Product extends Model
         return [
             'price'          => 'decimal:2',
             'sale_price'     => 'decimal:2',
+            'purchase_cost'  => 'decimal:2',
             'tax_rate'       => 'decimal:2',
+            'seo_tags'       => 'array',
             'tax_inclusive'  => 'boolean',
             'is_featured'    => 'boolean',
             'is_active'      => 'boolean',

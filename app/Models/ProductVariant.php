@@ -13,6 +13,7 @@ class ProductVariant extends Model
         'sku',
         'price',
         'sale_price',
+        'purchase_cost',
         'stock_quantity',
         'manage_stock',
         'sort_order',
@@ -24,6 +25,7 @@ class ProductVariant extends Model
         return [
             'price'          => 'decimal:2',
             'sale_price'     => 'decimal:2',
+            'purchase_cost'  => 'decimal:2',
             'stock_quantity' => 'integer',
             'manage_stock'   => 'boolean',
             'sort_order'     => 'integer',
@@ -41,7 +43,6 @@ class ProductVariant extends Model
         return $this->belongsToMany(
             AttributeValue::class,
             'product_variant_attribute_values'
-        )->withPivot('attribute_id')
-            ->withTimestamps();
+        )->withPivot('attribute_id')->withTimestamps();
     }
 }

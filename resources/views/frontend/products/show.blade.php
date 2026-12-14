@@ -34,44 +34,169 @@
             @php
                 $primaryImage = $product->images->firstWhere('is_primary', true)
                     ?? $product->images->first();
+
+                // Supports direct MP4/WebM/Ogg files and YouTube/Vimeo links.
+                $videoUrl = trim((string) ($product->video_url ?? ''));
+                $videoType = null;
+                $videoSource = null;
+                $videoId = null;
+
+                if ($videoUrl) {
+                    $videoHost = strtolower(parse_url($videoUrl, PHP_URL_HOST) ?? '');
+                    $videoPath = parse_url($videoUrl, PHP_URL_PATH) ?? '';
+                    $videoQuery = [];
+                    parse_str(parse_url($videoUrl, PHP_URL_QUERY) ?? '', $videoQuery);
+
+                    if (str_contains($videoHost, 'youtu.be') || str_contains($videoHost, 'youtube.com') || str_contains($videoHost, 'youtube-nocookie.com')) {
+                        $videoType = 'youtube';
+
+                        if (str_contains($videoHost, 'youtu.be')) {
+                            $videoId = trim($videoPath, '/');
+                        } elseif (!empty($videoQuery['v'])) {
+                            $videoId = $videoQuery['v'];
+                        } elseif (preg_match('~/(?:embed|shorts)/([^/?]+)~', $videoPath, $matches)) {
+                            $videoId = $matches[1];
+                        }
+
+                        if ($videoId) {
+                            $videoSource = 'https://www.youtube-nocookie.com/embed/' . $videoId . '?autoplay=1&mute=1&loop=1&playlist=' . $videoId . '&playsinline=1&controls=1&rel=0';
+                        } else {
+                            $videoType = null;
+                        }
+                    } elseif (str_contains($videoHost, 'vimeo.com')) {
+                        $videoType = 'vimeo';
+
+                        if (preg_match('~/(?:video/)?([0-9]+)~', $videoPath, $matches)) {
+                            $videoId = $matches[1];
+                            $videoSource = 'https://player.vimeo.com/video/' . $videoId . '?autoplay=1&muted=1&loop=1&playsinline=1&title=0&byline=0&portrait=0';
+                        } else {
+                            $videoType = null;
+                        }
+                    } elseif (preg_match('/\\.(mp4|webm|ogg)$/i', $videoPath)) {
+                        $videoType = 'file';
+                        $videoSource = $videoUrl;
+                    }
+                }
+
+                $hasProductVideo = (bool) ($videoType && $videoSource);
             @endphp
 
-            <div class="bg-[#F3F6ED] rounded-2xl overflow-hidden aspect-square">
-                @if($primaryImage)
-                    <img
-                        id="mainProductImage"
-                        src="{{ asset('storage/' . $primaryImage->image_path) }}"
-                        alt="{{ $primaryImage->alt_text ?: $product->name }}"
-                        class="w-full h-full object-contain"
-                    >
-                @else
-                    <div class="w-full h-full flex items-center justify-center text-7xl">
-                        🌿
+            {{-- Main product media: vertical video card or product image --}}
+            <div id="mainProductMedia" class="mx-auto w-full max-w-[360px]">
+                @if($hasProductVideo)
+                    <div id="productVideoCard"
+                         class="relative aspect-[9/16] overflow-hidden rounded-[26px] bg-black shadow-xl">
+
+                        @if($videoType === 'file')
+                            <video id="productPromoVideo"
+                                   class="absolute inset-0 h-full w-full object-cover"
+                                   src="{{ $videoSource }}"
+                                   @if($primaryImage) poster="{{ asset('storage/' . $primaryImage->image_path) }}" @endif
+                                   autoplay muted loop playsinline preload="auto">
+                            </video>
+                        @else
+                            <iframe id="productPromoVideo"
+                                    class="absolute inset-0 h-full w-full"
+                                    src="{{ $videoSource }}"
+                                    title="{{ $product->name }} product video"
+                                    allow="autoplay; encrypted-media; picture-in-picture"
+                                    allowfullscreen>
+                            </iframe>
+                        @endif
+
+                        <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/75"></div>
+
+                        <div class="absolute left-3 right-3 top-3 z-20 flex items-center justify-between">
+                            @if($videoType === 'file')
+                                <button type="button" id="videoMuteButton"
+                                        class="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-black/45 text-white backdrop-blur"
+                                        aria-label="Unmute video">
+                                    <svg id="videoMuteIcon" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                        <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke-width="2" stroke-linejoin="round"/>
+                                        <path d="m17 9 4 6m0-6-4 6" stroke-width="2" stroke-linecap="round"/>
+                                    </svg>
+                                </button>
+                            @else
+                                <span class="h-10 w-10"></span>
+                            @endif
+
+                            <button type="button" id="closeProductVideo"
+                                    class="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-black/50 text-white backdrop-blur"
+                                    aria-label="Close product video">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                    <path d="m6 6 12 12M18 6 6 18" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        @if($videoType === 'file')
+                            <button type="button" id="videoPlayButton"
+                                    class="absolute left-1/2 top-1/2 z-20 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/50 bg-white/20 text-white backdrop-blur"
+                                    aria-label="Pause video">
+                                <svg id="videoPlayIcon" class="hidden h-7 w-7" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M8 5.8c0-.78.85-1.26 1.52-.86l9.3 5.55a1 1 0 0 1 0 1.72l-9.3 5.55A1 1 0 0 1 8 16.9V5.8Z"/>
+                                </svg>
+                                <svg id="videoPauseIcon" class="h-7 w-7" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M7 5h3v14H7zM14 5h3v14h-3z"/>
+                                </svg>
+                            </button>
+                        @endif
+
+                        <div class="absolute inset-x-0 bottom-0 z-20 p-5 text-center text-white">
+                            <p class="mb-2 text-xs font-bold uppercase tracking-[0.2em]">Watch & Buy</p>
+                            <h3 class="mb-4 line-clamp-2 text-sm font-semibold">{{ $product->name }}</h3>
+                            <button type="button"
+                                    onclick="document.getElementById('addToCartForm')?.scrollIntoView({behavior:'smooth',block:'center'})"
+                                    class="w-full rounded-full bg-white px-5 py-3 text-sm font-bold text-[#24583B] shadow-lg transition hover:bg-[#F3F6ED]">
+                                Shop This Product
+                                <span aria-hidden="true">→</span>
+                            </button>
+                        </div>
                     </div>
+                @elseif($primaryImage)
+                    <div class="bg-[#F3F6ED] rounded-2xl overflow-hidden aspect-square">
+                        <img id="mainProductImage"
+                             src="{{ asset('storage/' . $primaryImage->image_path) }}"
+                             alt="{{ $primaryImage->alt_text ?: $product->name }}"
+                             class="w-full h-full object-contain">
+                    </div>
+                @else
+                    <div id="mainProductMediaFallback" class="bg-[#F3F6ED] rounded-2xl aspect-square flex items-center justify-center text-7xl">🌿</div>
                 @endif
             </div>
 
-            <!-- Thumbnails -->
-            @if($product->images->count() > 1)
-                <div class="grid grid-cols-5 gap-3 mt-4">
-
+            {{-- Image thumbnails plus video selector --}}
+            @if($product->images->isNotEmpty() || $hasProductVideo)
+                <div class="mt-4 flex gap-3 overflow-x-auto pb-2">
                     @foreach($product->images as $image)
-                        <button
-                            type="button"
-                            onclick="changeProductImage(this)"
-                            data-image="{{ asset('storage/' . $image->image_path) }}"
-                            class="border-2 border-gray-200 rounded-xl overflow-hidden aspect-square hover:border-[#24583B] focus:border-[#24583B]">
-
-                            <img
-                                src="{{ asset('storage/' . $image->image_path) }}"
-                                alt="{{ $image->alt_text ?: $product->name }}"
-                                class="w-full h-full object-cover"
-                                loading="lazy"
-                            >
+                        <button type="button"
+                                onclick="changeProductImage(this)"
+                                data-image="{{ asset('storage/' . $image->image_path) }}"
+                                data-alt="{{ $image->alt_text ?: $product->name }}"
+                                class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 border-gray-200 bg-[#F3F6ED] p-1 transition hover:border-[#24583B]">
+                            <img src="{{ asset('storage/' . $image->image_path) }}"
+                                 alt="{{ $image->alt_text ?: $product->name }}"
+                                 class="h-full w-full rounded-lg object-contain"
+                                 loading="lazy">
                         </button>
                     @endforeach
 
+                    @if($hasProductVideo)
+                        <button type="button" onclick="showProductVideo()"
+                                class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border-2 border-[#24583B] bg-[#23452F] text-white">
+                            <span class="text-center">
+                                <span class="block text-2xl">▶</span>
+                                <span class="text-[10px] font-bold uppercase">Video</span>
+                            </span>
+                        </button>
+                    @endif
                 </div>
+            @endif
+
+            @if($hasProductVideo)
+                <p class="mt-2 text-center text-xs text-gray-500">
+                    Video plays automatically with sound muted. Tap the sound control to enable audio.
+                </p>
             @endif
 
         </div>
@@ -455,13 +580,133 @@
 @push('scripts')
 
 <script>
-    function changeProductImage(button) {
-        const mainImage = document.getElementById('mainProductImage');
+    const productVideoType = @json($videoType);
+    const productVideoSource = @json($videoSource);
+    const productVideoPoster = @json($primaryImage ? asset('storage/' . $primaryImage->image_path) : '');
 
-        if (mainImage) {
-            mainImage.src = button.dataset.image;
+    function stopProductPromoVideo() {
+        const currentVideo = document.getElementById('productPromoVideo');
+        if (!currentVideo) return;
+
+        if (currentVideo.tagName === 'VIDEO') {
+            currentVideo.pause();
+            currentVideo.removeAttribute('src');
+            currentVideo.load();
+        } else {
+            currentVideo.src = 'about:blank';
         }
     }
+
+    function changeProductImage(button) {
+        stopProductPromoVideo();
+
+        const media = document.getElementById('mainProductMedia');
+        if (!media) return;
+
+        media.innerHTML = `
+            <div class="aspect-square overflow-hidden rounded-2xl bg-[#F3F6ED]">
+                <img id="mainProductImage"
+                     src="${button.dataset.image}"
+                     alt="${(button.dataset.alt || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"
+                     class="h-full w-full object-contain">
+            </div>
+        `;
+    }
+
+    function showProductVideo() {
+        if (!productVideoSource) return;
+
+        const media = document.getElementById('mainProductMedia');
+        if (!media) return;
+
+        const player = productVideoType === 'file'
+            ? `<video id="productPromoVideo" class="absolute inset-0 h-full w-full object-cover"
+                      src="${productVideoSource}" poster="${productVideoPoster}"
+                      autoplay muted loop playsinline preload="auto"></video>`
+            : `<iframe id="productPromoVideo" class="absolute inset-0 h-full w-full"
+                       src="${productVideoSource}" title="Product video"
+                       allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+
+        media.innerHTML = `
+            <div id="productVideoCard" class="relative aspect-[9/16] overflow-hidden rounded-[26px] bg-black shadow-xl">
+                ${player}
+                <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/75"></div>
+                <div class="absolute left-3 right-3 top-3 z-20 flex justify-end">
+                    <button type="button" onclick="showProductImageFromVideo()"
+                            class="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-black/50 text-white"
+                            aria-label="Close product video">✕</button>
+                </div>
+                <div class="absolute inset-x-0 bottom-0 z-20 p-5 text-center text-white">
+                    <p class="mb-2 text-xs font-bold uppercase tracking-[0.2em]">Watch & Buy</p>
+                    <h3 class="mb-4 text-sm font-semibold">${@json($product->name)}</h3>
+                    <button type="button"
+                            onclick="document.getElementById('addToCartForm')?.scrollIntoView({behavior:'smooth',block:'center'})"
+                            class="w-full rounded-full bg-white px-5 py-3 text-sm font-bold text-[#24583B]">
+                        Shop This Product →
+                    </button>
+                </div>
+            </div>`;
+        if (productVideoType === 'file') {
+            const video = document.getElementById('productPromoVideo');
+            video?.play().catch(() => {});
+        }
+    }
+
+    function showProductImageFromVideo() {
+        const firstImageButton = document.querySelector('[data-image]');
+        if (firstImageButton) {
+            changeProductImage(firstImageButton);
+        } else {
+            stopProductPromoVideo();
+            const media = document.getElementById('mainProductMedia');
+            if (media) {
+                media.innerHTML = '<div class="aspect-square rounded-2xl bg-[#F3F6ED] flex items-center justify-center text-7xl">🌿</div>';
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const video = document.getElementById('productPromoVideo');
+        const muteButton = document.getElementById('videoMuteButton');
+        const playButton = document.getElementById('videoPlayButton');
+        const closeButton = document.getElementById('closeProductVideo');
+        const playIcon = document.getElementById('videoPlayIcon');
+        const pauseIcon = document.getElementById('videoPauseIcon');
+        const muteIcon = document.getElementById('videoMuteIcon');
+
+        if (video && video.tagName === 'VIDEO') {
+            video.muted = true;
+            video.play().catch(() => {});
+
+            muteButton?.addEventListener('click', function () {
+                video.muted = !video.muted;
+                if (muteIcon) {
+                    muteIcon.innerHTML = video.muted
+                        ? '<path d="M11 5 6 9H3v6h3l5 4V5Z" stroke-width="2" stroke-linejoin="round"/><path d="m17 9 4 6m0-6-4 6" stroke-width="2" stroke-linecap="round"/>'
+                        : '<path d="M11 5 6 9H3v6h3l5 4V5Z" stroke-width="2" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7m2.5-9.5a8.5 8.5 0 0 1 0 12" stroke-width="2" stroke-linecap="round"/>';
+                }
+            });
+
+            playButton?.addEventListener('click', function () {
+                if (video.paused) video.play().catch(() => {});
+                else video.pause();
+            });
+
+            video.addEventListener('play', function () {
+                playIcon?.classList.add('hidden');
+                pauseIcon?.classList.remove('hidden');
+            });
+
+            video.addEventListener('pause', function () {
+                playIcon?.classList.remove('hidden');
+                pauseIcon?.classList.add('hidden');
+            });
+
+            closeButton?.addEventListener('click', showProductImageFromVideo);
+        } else if (video && video.tagName === 'IFRAME') {
+            closeButton?.addEventListener('click', showProductImageFromVideo);
+        }
+    });
 
   function changeQuantity(change) {
     const quantity = document.getElementById('productQuantity');
@@ -776,3 +1021,4 @@ console.log('Wishlist AJAX script loaded');
     }
 </style>
 @endpush
+git a
