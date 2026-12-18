@@ -1,3 +1,4 @@
+
 @extends('layouts.frontend')
 
 @section('title', 'Create Account | Sri Devi Herbals')
@@ -11,114 +12,214 @@
         <div class="text-center mb-8">
 
             <h1 class="text-3xl font-bold text-[#23452F]">
-                Create Account
+                @if(session('registration_otp_sent'))
+                    Verify Your Mobile
+                @else
+                    Create Account
+                @endif
             </h1>
 
             <p class="text-gray-500 mt-2">
-                Join Sri Devi Herbals and enjoy natural wellness.
+                @if(session('registration_otp_sent'))
+                    Enter the OTP sent to your WhatsApp number.
+                @else
+                    Join Sri Devi Herbals and enjoy natural wellness.
+                @endif
             </p>
 
         </div>
 
-        <form action="{{ route('customer.register.submit') }}" method="POST">
-            @csrf
+        {{-- Success Message --}}
+        @if(session('success'))
+            <div class="mb-5 bg-green-50 border border-green-200 text-green-700 rounded-xl p-3 text-sm">
+                {{ session('success') }}
+            </div>
+        @endif
 
-            {{-- Name --}}
-            <div class="mb-5">
-                <label class="block text-sm font-semibold text-gray-700 mb-2">
-                    Full Name
-                </label>
+        {{-- Validation Errors --}}
+        @if($errors->any())
+            <div class="mb-5 bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">
+                @foreach($errors->all() as $error)
+                    <p>{{ $error }}</p>
+                @endforeach
+            </div>
+        @endif
 
-                <input
-                    type="text"
-                    name="name"
-                    value="{{ old('name') }}"
-                    placeholder="Enter your full name"
-                    required
-                    class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
+        @if(session('registration_otp_sent'))
 
-                @error('name')
-                    <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
-                @enderror
+            {{-- OTP Verification --}}
+            <div class="text-center mb-6">
+
+                <div class="text-4xl mb-3">📱</div>
+
+                <p class="text-gray-600 text-sm">
+                    WhatsApp OTP sent to
+                </p>
+
+                <p class="text-[#24583B] font-bold text-lg mt-1">
+                    +91 {{ session('registration_mobile') }}
+                </p>
+
             </div>
 
-            {{-- Email --}}
-            <div class="mb-5">
-                <label class="block text-sm font-semibold text-gray-700 mb-2">
-                    Email Address
-                </label>
+            <form action="{{ route('customer.register.verify') }}" method="POST">
+                @csrf
 
                 <input
-                    type="email"
-                    name="email"
-                    value="{{ old('email') }}"
-                    placeholder="Enter your email"
-                    required
-                    class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
-
-                @error('email')
-                    <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
-                @enderror
-            </div>
-
-            {{-- Mobile --}}
-            <div class="mb-5">
-                <label class="block text-sm font-semibold text-gray-700 mb-2">
-                    Mobile Number
-                </label>
-
-                <input
-                    type="tel"
+                    type="hidden"
                     name="mobile"
-                    value="{{ old('mobile') }}"
-                    placeholder="Enter your mobile number"
-                    class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
+                    value="{{ session('registration_mobile') }}"
+                >
 
-                @error('mobile')
-                    <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
-                @enderror
-            </div>
+                <div class="mb-6">
 
-            {{-- Password --}}
-            <div class="mb-5">
-                <label class="block text-sm font-semibold text-gray-700 mb-2">
-                    Password
-                </label>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        Enter 6-Digit OTP
+                    </label>
 
-                <input
-                    type="password"
-                    name="password"
-                    placeholder="Minimum 8 characters"
-                    required
-                    class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
+                    <input
+                        type="text"
+                        name="otp"
+                        maxlength="6"
+                        minlength="6"
+                        inputmode="numeric"
+                        pattern="[0-9]{6}"
+                        autocomplete="one-time-code"
+                        placeholder="Enter OTP"
+                        required
+                        autofocus
+                        class="w-full border border-gray-300 rounded-xl px-4 py-4 text-center text-2xl tracking-[0.5em] font-bold focus:ring-2 focus:ring-green-700 outline-none"
+                    >
 
-                @error('password')
-                    <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
-                @enderror
-            </div>
+                    @error('otp')
+                        <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
+                    @enderror
 
-            {{-- Confirm Password --}}
-            <div class="mb-6">
-                <label class="block text-sm font-semibold text-gray-700 mb-2">
-                    Confirm Password
-                </label>
+                </div>
 
-                <input
-                    type="password"
-                    name="password_confirmation"
-                    placeholder="Confirm your password"
-                    required
-                    class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
-            </div>
+                <button
+                    type="submit"
+                    class="w-full bg-[#24583B] text-white font-semibold py-3.5 rounded-xl hover:bg-[#23452F] transition">
+                    Verify OTP & Create Account
+                </button>
 
-            <button
-                type="submit"
-                class="w-full bg-[#24583B] text-white font-semibold py-3.5 rounded-xl hover:bg-[#23452F] transition">
-                Create Account
-            </button>
+            </form>
 
-        </form>
+            {{-- Resend OTP --}}
+            <form action="{{ route('customer.register.submit') }}" method="POST" class="mt-4">
+                @csrf
 
+                <input type="hidden" name="name" value="{{ session('registration_name') }}">
+                <input type="hidden" name="mobile" value="{{ session('registration_mobile') }}">
+                <input type="hidden" name="email" value="{{ session('registration_email') }}">
+
+                <button
+                    type="submit"
+                    class="w-full text-[#24583B] font-semibold py-2 hover:underline">
+                    Resend WhatsApp OTP
+                </button>
+            </form>
+
+        @else
+
+            {{-- Registration Form --}}
+            <form action="{{ route('customer.register.submit') }}" method="POST">
+                @csrf
+
+                {{-- Name --}}
+                <div class="mb-5">
+
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        Full Name <span class="text-red-500">*</span>
+                    </label>
+
+                    <input
+                        type="text"
+                        name="name"
+                        value="{{ old('name') }}"
+                        placeholder="Enter your full name"
+                        required
+                        autocomplete="name"
+                        class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
+
+                    @error('name')
+                        <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+
+                </div>
+
+                {{-- Email --}}
+                <div class="mb-5">
+
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        Email Address
+                        <span class="text-gray-400 font-normal">(Optional)</span>
+                    </label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        value="{{ old('email') }}"
+                        placeholder="Enter your email"
+                        autocomplete="email"
+                        class="w-full border border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
+
+                    @error('email')
+                        <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+
+                </div>
+
+                {{-- Mobile --}}
+                <div class="mb-6">
+
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        WhatsApp Mobile Number <span class="text-red-500">*</span>
+                    </label>
+
+                    <div class="flex">
+
+                        <span class="flex items-center px-4 bg-gray-100 border border-r-0 border-gray-300 rounded-l-xl text-gray-600 font-semibold">
+                            +91
+                        </span>
+
+                        <input
+                            type="tel"
+                            name="mobile"
+                            value="{{ old('mobile') }}"
+                            placeholder="10-digit mobile number"
+                            maxlength="10"
+                            minlength="10"
+                            pattern="[0-9]{10}"
+                            inputmode="numeric"
+                            autocomplete="tel-national"
+                            required
+                            class="w-full min-w-0 border border-gray-300 rounded-r-xl px-4 py-3 focus:ring-2 focus:ring-green-700 outline-none">
+
+                    </div>
+
+                    <p class="text-xs text-gray-400 mt-2">
+                        We will send an OTP to verify your WhatsApp number.
+                    </p>
+
+                    @error('mobile')
+                        <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+
+                </div>
+
+                {{-- Submit --}}
+                <button
+                    type="submit"
+                    class="w-full bg-[#24583B] text-white font-semibold py-3.5 rounded-xl hover:bg-[#23452F] transition">
+                    Send WhatsApp OTP
+                </button>
+
+            </form>
+
+        @endif
+
+        {{-- Login Link --}}
         <p class="text-center text-sm text-gray-600 mt-6">
             Already have an account?
 

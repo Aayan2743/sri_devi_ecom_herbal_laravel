@@ -135,6 +135,21 @@ Route::middleware('guest:customer')->group(function () {
     Route::post('/login', [CustomerAuthController::class, 'login'])
         ->name('customer.login.submit');
 
+    Route::post('/login/send-otp', [
+        CustomerAuthController::class,
+        'sendOtp',
+    ])->name('customer.otp.send');
+
+    Route::post('/login/verify-otp', [
+        CustomerAuthController::class,
+        'verifyOtp',
+    ])->name('customer.otp.verify');
+
+    Route::post('/register/verify-otp', [
+        CustomerAuthController::class,
+        'verifyRegistrationOtp',
+    ])->name('customer.register.verify');
+
 });
 
 /*
@@ -307,6 +322,12 @@ Route::prefix('admin')
 
         Route::post('/login', [AuthController::class, 'login'])
             ->name('login.submit');
+
+        Route::post('/login/send-otp', [AuthController::class, 'sendOtp'])
+            ->name('otp.send');
+
+        Route::post('/login/verify-otp', [AuthController::class, 'verifyOtp'])
+            ->name('otp.verify');
 
         /*
         |--------------------------------------------------------------------------

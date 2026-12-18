@@ -1021,4 +1021,3 @@ console.log('Wishlist AJAX script loaded');
     }
 </style>
 @endpush
-git a
