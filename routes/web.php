@@ -615,6 +615,16 @@ Route::prefix('telecaller')
             ->middleware('telecaller')
             ->name('logout');
 
+        Route::post('/login/send-otp', [
+            TelecallerAuthController::class,
+            'sendOtp',
+        ])->name('otp.send');
+
+        Route::post('/login/verify-otp', [
+            TelecallerAuthController::class,
+            'verifyOtp',
+        ])->name('otp.verify');
+
         Route::middleware('telecaller')->group(function () {
 
             Route::get('/dashboard', [TelecallerDashboardController::class, 'index'])
