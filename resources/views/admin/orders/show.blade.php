@@ -43,6 +43,18 @@
     </button>
 @endif
 
+@if(
+    $order->shipments->isNotEmpty() &&
+    $order->shipments->first()->shippingMethod?->code === 'manual' &&
+    !in_array($order->shipments->first()->status, ['cancelled', 'delivered'])
+)
+    <button type="button"
+        onclick="openManualCancelModal()"
+        class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700">
+        Cancel Manual Shipment
+    </button>
+@endif
+
     <a href="{{ route('admin.orders.index') }}"
        class="px-4 py-2 border rounded-lg text-sm hover:bg-gray-100">
         ← Back to Orders
@@ -147,12 +159,27 @@
             </a>
         @endif
 
-        @if($shipment && $shipment->awb_number)
+        {{-- @if($shipment && $shipment->awb_number)
     <a href="{{ route('admin.shipments.label', $shipment->id) }}"
        target="_blank"
        class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
         <i class="fas fa-print mr-1"></i>
         Print Label
+    </a>
+@endif --}}
+
+
+@if(
+    $shipment &&
+    $shipment->shippingMethod?->code === 'manual' &&
+    ($shipment->awb_number || $shipment->tracking_number) &&
+    $shipment->status !== 'cancelled'
+)
+    <a href="{{ route('admin.shipments.label', $shipment->id) }}"
+       target="_blank"
+       class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
+        <i class="fas fa-print mr-1"></i>
+        Print Manual Label
     </a>
 @endif
 
@@ -388,11 +415,14 @@
 
 
 
+
+
 <div id="shippingModal"
-     class="hidden fixed inset-0 bg-black bg-opacity-50 items-start justify-center z-50 overflow-y-auto p-4">
+     class="hidden fixed inset-0 bg-black/50 items-start justify-center z-50 overflow-y-auto p-4">
 
     <div class="bg-white rounded-xl shadow-xl w-full max-w-5xl max-h-[95vh] overflow-y-auto">
 
+        {{-- Header --}}
         <div class="flex items-center justify-between border-b p-5">
             <div>
                 <h2 class="text-lg font-bold text-gray-800">Book Shipping</h2>
@@ -410,112 +440,229 @@
 
         <div class="p-5">
 
-            <form id="shippingRateForm">
+            {{-- Provider Selection --}}
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    Select Shipping Provider
+                </label>
 
-                @csrf
+                <select id="shippingProvider"
+                        class="w-full rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500">
 
-                <h3 class="font-semibold text-gray-800 mb-4">
-                    Package Details
-                </h3>
+                    <option value="shipmozo">Shipmozo</option>
+                    <option value="manual">Manual Shipping</option>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                </select>
+            </div>
 
-                    <div>
-                        <label class="block text-sm font-medium mb-1">
-                            Dead Weight (grams)
-                        </label>
-                        <input type="number"
-                               name="weight_g"
-                               step="0.01"
-                               min="0.01"
-                               required
-                               placeholder="Example: 500"
-                               class="w-full rounded-lg border-gray-300">
+            {{-- SHIPMOZO SECTION --}}
+            <div id="shipmozoSection">
+
+                <form id="shippingRateForm">
+
+                    @csrf
+
+                    <h3 class="font-semibold text-gray-800 mb-4">
+                        Package Details
+                    </h3>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Dead Weight (grams)
+                            </label>
+                            <input type="number" name="weight_g"
+                                   step="0.01" min="0.01" required
+                                   placeholder="Example: 500"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Length (cm)
+                            </label>
+                            <input type="number" name="length_cm"
+                                   step="0.01" min="0.01" required
+                                   placeholder="Example: 22"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Width (cm)
+                            </label>
+                            <input type="number" name="width_cm"
+                                   step="0.01" min="0.01" required
+                                   placeholder="Example: 15"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Height (cm)
+                            </label>
+                            <input type="number" name="height_cm"
+                                   step="0.01" min="0.01" required
+                                   placeholder="Example: 10"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Package Type
+                            </label>
+                            <select name="package_type" required
+                                    class="w-full rounded-lg border-gray-300">
+                                <option value="SPS">SPS</option>
+                                <option value="MPS">MPS</option>
+                                <option value="B2B">B2B</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                ROV Type
+                            </label>
+                            <select name="rov_type" required
+                                    class="w-full rounded-lg border-gray-300">
+                                <option value="ROV_OWNER">ROV OWNER</option>
+                                <option value="ROV_CARRIER">ROV CARRIER</option>
+                            </select>
+                        </div>
+
                     </div>
 
-                    <div>
-                        <label class="block text-sm font-medium mb-1">
-                            Length (cm)
-                        </label>
-                        <input type="number"
-                               name="length_cm"
-                               step="0.01"
-                               min="0.01"
-                               required
-                               placeholder="Example: 22"
-                               class="w-full rounded-lg border-gray-300">
+                    <div id="shippingError"
+                         class="hidden mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
                     </div>
 
-                    <div>
-                        <label class="block text-sm font-medium mb-1">
-                            Width (cm)
-                        </label>
-                        <input type="number"
-                               name="width_cm"
-                               step="0.01"
-                               min="0.01"
-                               required
-                               placeholder="Example: 15"
-                               class="w-full rounded-lg border-gray-300">
+                    <button type="submit"
+                            id="calculateShippingButton"
+                            class="mt-5 w-full rounded-lg bg-blue-600 px-5 py-3 text-white font-semibold hover:bg-blue-700">
+                        Get Shipping Rates
+                    </button>
+
+                </form>
+
+                <div id="shippingRates" class="mt-5 space-y-3"></div>
+
+            </div>
+
+            {{-- MANUAL SHIPPING SECTION --}}
+            <div id="manualShippingSection" class="hidden">
+
+                <form id="manualShippingForm"
+                      action="{{ route('admin.orders.manual-shipping', $order->id) }}"
+                      method="POST">
+
+                    @csrf
+
+                    <h3 class="font-semibold text-gray-800 mb-4">
+                        Manual Shipping Details
+                    </h3>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Courier Name *
+                            </label>
+                            <input type="text"
+                                   name="courier_name"
+                                   required
+                                   placeholder="Example: DTDC"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Shipping Charge (₹) *
+                            </label>
+                            <input type="number"
+                                   name="shipping_charge"
+                                   step="0.01"
+                                   min="0"
+                                   required
+                                   placeholder="Example: 80"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Tracking Number
+                            </label>
+                            <input type="text"
+                                   name="tracking_number"
+                                   placeholder="Enter tracking number"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                AWB Number
+                            </label>
+                            <input type="text"
+                                   name="awb_number"
+                                   placeholder="Enter AWB number"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium mb-1">
+                                Tracking URL
+                            </label>
+                            <input type="url"
+                                   name="tracking_url"
+                                   placeholder="https://courier-tracking-url.com"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Shipped Date
+                            </label>
+                            <input type="datetime-local"
+                                   name="shipped_at"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">
+                                Notes
+                            </label>
+                            <input type="text"
+                                   name="notes"
+                                   placeholder="Optional notes"
+                                   class="w-full rounded-lg border-gray-300">
+                        </div>
+
                     </div>
 
-                    <div>
-                        <label class="block text-sm font-medium mb-1">
-                            Height (cm)
-                        </label>
-                        <input type="number"
-                               name="height_cm"
-                               step="0.01"
-                               min="0.01"
-                               required
-                               placeholder="Example: 10"
-                               class="w-full rounded-lg border-gray-300">
+                    <div class="flex justify-end gap-3 mt-6">
+
+                        <button type="button"
+                                onclick="closeShippingModal()"
+                                class="px-5 py-3 border rounded-lg text-gray-700">
+                            Cancel
+                        </button>
+
+                        <button type="submit"
+                                class="px-5 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700">
+                            Save Manual Shipment
+                        </button>
+
                     </div>
 
-                    <div>
-                        <label class="block text-sm font-medium mb-1">
-                            Package Type
-                        </label>
-                        <select name="package_type"
-                                required
-                                class="w-full rounded-lg border-gray-300">
-                            <option value="SPS">SPS</option>
-                            <option value="MPS">MPS</option>
-                            <option value="B2B">B2B</option>
-                        </select>
-                    </div>
+                </form>
 
-                    <div>
-                        <label class="block text-sm font-medium mb-1">
-                            ROV Type
-                        </label>
-                        <select name="rov_type"
-                                required
-                                class="w-full rounded-lg border-gray-300">
-                            <option value="ROV_OWNER">ROV OWNER</option>
-                            <option value="ROV_CARRIER">ROV CARRIER</option>
-                        </select>
-                    </div>
-
-                </div>
-
-                <div id="shippingError"
-                     class="hidden mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
-                </div>
-
-                <button type="submit"
-                        id="calculateShippingButton"
-                        class="mt-5 w-full rounded-lg bg-blue-600 px-5 py-3 text-white font-semibold hover:bg-blue-700">
-                    Get Shipping Rates
-                </button>
-
-            </form>
-
-            <div id="shippingRates" class="mt-5 space-y-3"></div>
+            </div>
 
         </div>
     </div>
 </div>
+
+
 
 
 
@@ -586,6 +733,69 @@
 
 
 
+{{-- Manual Shipment Cancellation Modal --}}
+<div id="manualCancelModal"
+     class="hidden fixed inset-0 bg-black/50 items-center justify-center z-[60] p-4">
+
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md">
+
+        <div class="flex justify-between items-center border-b p-5">
+            <h2 class="text-lg font-bold text-gray-800">
+                Cancel Manual Shipment
+            </h2>
+
+            <button type="button"
+                    onclick="closeManualCancelModal()"
+                    class="text-2xl text-gray-500">
+                &times;
+            </button>
+        </div>
+
+        <form action="{{ route('admin.orders.manual-shipping.cancel', $order->id) }}"
+              method="POST"
+              class="p-5">
+
+            @csrf
+
+            <p class="text-sm text-gray-600 mb-4">
+                Are you sure you want to cancel this manual shipment?
+                The customer order will not be cancelled.
+            </p>
+
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+                Cancellation Reason *
+            </label>
+
+            <textarea name="remarks"
+                      rows="4"
+                      maxlength="1000"
+                      required
+                      placeholder="Enter cancellation reason..."
+                      class="w-full rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500"></textarea>
+
+            <div class="flex justify-end gap-3 mt-5">
+
+                <button type="button"
+                        onclick="closeManualCancelModal()"
+                        class="px-4 py-2 border rounded-lg text-sm">
+                    Close
+                </button>
+
+                <button type="submit"
+                        class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700">
+                    Confirm Cancellation
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+
+
+
 
 
 
@@ -596,6 +806,20 @@
 const cancelShipmentUrl = @json(
     route('admin.orders.shipmozo.cancel', $order->id)
 );
+
+window.openManualCancelModal = function () {
+    const modal = document.getElementById('manualCancelModal');
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+};
+
+window.closeManualCancelModal = function () {
+    const modal = document.getElementById('manualCancelModal');
+
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+};
 
 window.openCancelShipmentModal = function () {
     const modal = document.getElementById('cancelShipmentModal');
@@ -614,6 +838,34 @@ window.closeCancelShipmentModal = function () {
 document.addEventListener('DOMContentLoaded', function () {
 
     const form = document.getElementById('cancelShipmentForm');
+      const providerSelect = document.getElementById('shippingProvider');
+         const manualSection = document.getElementById('manualShippingSection');
+             const shipmozoSection = document.getElementById('shipmozoSection');
+
+
+              if (!providerSelect) return;
+
+    function toggleShippingProvider() {
+
+        const provider = providerSelect.value;
+
+        if (provider === 'manual') {
+
+            shipmozoSection.classList.add('hidden');
+            manualSection.classList.remove('hidden');
+
+        } else {
+
+            manualSection.classList.add('hidden');
+            shipmozoSection.classList.remove('hidden');
+
+        }
+    }
+
+    providerSelect.addEventListener('change', toggleShippingProvider);
+
+    // Default provider
+    toggleShippingProvider();
 
     if (!form) return;
 

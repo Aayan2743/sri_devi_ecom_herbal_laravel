@@ -11,48 +11,63 @@ class OrderController extends Controller
 {
     public function index(Request $request)
     {
+        $validated = $request->validate([
+            'search'         => ['nullable', 'string', 'max:100'],
+            'order_status'   => ['nullable', 'string'],
+            'payment_status' => ['nullable', 'string'],
+            'payment_method' => ['nullable', 'string'],
+            'ordered_by'     => ['nullable', 'in:customer,telecaller'],
+            'from_date'      => ['nullable', 'date'],
+            'to_date'        => ['nullable', 'date', 'after_or_equal:from_date'],
+        ]);
+
         $query = Order::query()
             ->with([
                 'customer:id,name,email,mobile',
+                'createdByTelecaller:id,name',
                 'items:id,order_id,product_name,variant_name,quantity,price,total',
                 'payments:id,order_id,payment_gateway,transaction_id,amount,status,paid_at',
             ]);
 
-        // Search orders and customer details
-        if ($request->filled('search')) {
-            $search = $request->search;
+        // Search
+        if (! empty($validated['search'])) {
+            $search = $validated['search'];
 
             $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($customerQuery) use ($search) {
-                        $customerQuery
-                            ->where('name', 'like', "%{$search}%")
+                        $customerQuery->where('name', 'like', "%{$search}%")
                             ->orWhere('email', 'like', "%{$search}%")
                             ->orWhere('mobile', 'like', "%{$search}%");
                     });
             });
         }
 
-        // Order status filter
-        if ($request->filled('order_status')) {
-            $query->where('order_status', $request->order_status);
+        // Ordered by filter
+        if (($validated['ordered_by'] ?? null) === 'customer') {
+            $query->whereNull('created_by_telecaller_id');
+        } elseif (($validated['ordered_by'] ?? null) === 'telecaller') {
+            $query->whereNotNull('created_by_telecaller_id');
         }
 
-        // Payment status filter
-        if ($request->filled('payment_status')) {
-            $query->where('payment_status', $request->payment_status);
+        if (! empty($validated['order_status'])) {
+            $query->where('order_status', $validated['order_status']);
         }
 
-        // Payment method filter
-        if ($request->filled('payment_method')) {
-            $query->where('payment_method', $request->payment_method);
-        }
-        if ($request->filled('from_date')) {
-            $query->whereDate('created_at', '>=', $request->from_date);
+        if (! empty($validated['payment_status'])) {
+            $query->where('payment_status', $validated['payment_status']);
         }
 
-        if ($request->filled('to_date')) {
-            $query->whereDate('created_at', '<=', $request->to_date);
+        if (! empty($validated['payment_method'])) {
+            $query->where('payment_method', $validated['payment_method']);
+        }
+
+        if (! empty($validated['from_date'])) {
+            $query->whereDate('created_at', '>=', $validated['from_date']);
+        }
+
+        if (! empty($validated['to_date'])) {
+            $query->whereDate('created_at', '<=', $validated['to_date']);
         }
 
         $orders = $query

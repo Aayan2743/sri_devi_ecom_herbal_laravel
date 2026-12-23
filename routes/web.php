@@ -481,6 +481,16 @@ Route::prefix('admin')
             Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
                 ->name('orders.update-status');
 
+            Route::post('/orders/{order}/manual-shipping', [
+                ShipmozoController::class,
+                'storeManualShipping',
+            ])->name('orders.manual-shipping');
+
+            Route::post(
+                '/orders/{order}/manual-shipping/cancel',
+                [ShipmozoController::class, 'cancelManualShipping']
+            )->name('orders.manual-shipping.cancel');
+
             // Shipping Methods
 
             Route::get('/shipping-methods', [ShippingMethodController::class, 'index'])

@@ -10,26 +10,28 @@ class OrderNumberService
     {
         $prefix = match ($type) {
             'telecaller' => 'TEL-ORD',
-            'online'     => 'ONL-ORD',
+            'online', 'customer' => 'CUS-ORD',
             default      => throw new \InvalidArgumentException('Invalid order type'),
         };
 
-        $date = now()->format('Ymd');
-        $base = "{$prefix}-{$date}-";
+        return DB::transaction(function () use ($prefix) {
 
-        return DB::transaction(function () use ($base) {
-
+            // Lock the latest order to generate a shared count
             $lastOrder = Order::query()
-                ->where('order_number', 'like', $base . '%')
-                ->orderByRaw('CAST(SUBSTRING_INDEX(order_number, "-", -1) AS UNSIGNED) DESC')
+                ->where(function ($query) {
+                    $query->where('order_number', 'like', 'CUS-ORD-%')
+                        ->orWhere('order_number', 'like', 'TEL-ORD-%');
+                })
+                ->orderByDesc('id')
                 ->lockForUpdate()
                 ->first();
 
             $nextNumber = $lastOrder
-                ? ((int) substr($lastOrder->order_number, -2)) + 1
+                ? ((int) substr($lastOrder->order_number, -4)) + 1
                 : 1;
 
-            return $base . str_pad($nextNumber, 2, '0', STR_PAD_LEFT);
+            return $prefix . '-' . now()->format('Ymd') . '-' .
+            str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
         });
     }
 }

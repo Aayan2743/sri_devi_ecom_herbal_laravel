@@ -884,7 +884,8 @@ class CheckoutController extends Controller
     public function verifyRazorpayPayment(
         Request $request,
         string $token,
-        RazorpayService $razorpay
+        RazorpayService $razorpay,
+        OrderNumberService $orderNumberService
     ) {
         if (! preg_match('/^[A-Za-z0-9]{64}$/', $token)) {
             abort(404);
@@ -903,7 +904,10 @@ class CheckoutController extends Controller
                 ->where('status', 'active')
                 ->firstOrFail();
 
-            if ($paymentLink->expires_at && $paymentLink->expires_at->isPast()) {
+            if (
+                $paymentLink->expires_at &&
+                $paymentLink->expires_at->isPast()
+            ) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Payment link has expired.',
@@ -962,28 +966,30 @@ class CheckoutController extends Controller
                 $payment,
                 $paymentLink,
                 $validated,
-                $gatewayPayment
+                $gatewayPayment,
+                $orderNumberService
             ) {
-                // Lock payment record
+
+                // Lock payment record.
                 $lockedPayment = Payment::query()
                     ->whereKey($payment->id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                // Lock checkout
+                // Lock checkout.
                 $lockedCheckout = TelecallerCheckout::query()
                     ->with('items')
                     ->whereKey($paymentLink->telecaller_checkout_id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                // Lock payment link
+                // Lock payment link.
                 $lockedLink = TelecallerCheckoutPaymentLink::query()
                     ->whereKey($paymentLink->id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                // Idempotency: order already created
+                // Idempotency: order already created.
                 if ($lockedCheckout->order_id) {
                     return Order::findOrFail($lockedCheckout->order_id);
                 }
@@ -992,17 +998,28 @@ class CheckoutController extends Controller
                     $lockedPayment->status !== 'pending' ||
                     $lockedCheckout->status !== 'draft' ||
                     $lockedLink->status !== 'active' ||
-                    ($lockedLink->expires_at && $lockedLink->expires_at->isPast()) ||
-                    $lockedPayment->gateway_order_id !== $validated['razorpay_order_id']
+                    (
+                        $lockedLink->expires_at &&
+                        $lockedLink->expires_at->isPast()
+                    ) ||
+                    $lockedPayment->gateway_order_id !==
+                    $validated['razorpay_order_id']
                 ) {
                     throw ValidationException::withMessages([
                         'payment' => 'Checkout is no longer payable.',
                     ]);
                 }
 
-                // Create final order
+                /*
+            |--------------------------------------------------------------------------
+            | Create final order
+            |--------------------------------------------------------------------------
+            | Temporary unique number is inserted first.
+            | After getting the order ID, generate the final order number.
+            */
+
                 $order = Order::create([
-                    'order_number'             => app(OrderNumberService::class)->generate('telecaller'),
+                    'order_number'             => 'TEMP-' . Str::uuid(),
 
                     'customer_id'              => $lockedCheckout->customer_id,
                     'address_id'               => $lockedCheckout->address_id,
@@ -1017,11 +1034,24 @@ class CheckoutController extends Controller
                     'payment_status'           => 'paid',
                     'order_status'             => 'pending',
 
-                    // The telecaller who generated this payment link
+                    // Telecaller who generated the payment link.
                     'created_by_telecaller_id' => $lockedLink->generated_by_telecaller_id,
                 ]);
 
-                // Create order items and deduct stock
+                // Generate final telecaller order number using order ID.
+                $order->update([
+                    'order_number' => $orderNumberService->generate(
+                        'telecaller',
+                        $order->id
+                    ),
+                ]);
+
+                /*
+            |--------------------------------------------------------------------------
+            | Create order items and deduct stock
+            |--------------------------------------------------------------------------
+            */
+
                 foreach ($lockedCheckout->items as $checkoutItem) {
 
                     $product = Product::query()
@@ -1031,7 +1061,7 @@ class CheckoutController extends Controller
 
                     $hsnCode = $product->hsn_code;
 
-                    // Variant product
+                    // Variant product.
                     if ($checkoutItem->product_variant_id) {
 
                         $stockItem = ProductVariant::query()
@@ -1041,7 +1071,11 @@ class CheckoutController extends Controller
                             ->firstOrFail();
 
                         if ($stockItem->manage_stock) {
-                            if ($stockItem->stock_quantity < $checkoutItem->quantity) {
+
+                            if (
+                                $stockItem->stock_quantity <
+                                $checkoutItem->quantity
+                            ) {
                                 throw ValidationException::withMessages([
                                     'stock' => "Insufficient stock for {$checkoutItem->product_name} - {$checkoutItem->variant_name}.",
                                 ]);
@@ -1052,12 +1086,18 @@ class CheckoutController extends Controller
                                 $checkoutItem->quantity
                             );
                         }
+
                     } else {
-                        // Simple product
+
+                        // Simple product.
                         $stockItem = $product;
 
                         if ($stockItem->manage_stock) {
-                            if ($stockItem->stock_quantity < $checkoutItem->quantity) {
+
+                            if (
+                                $stockItem->stock_quantity <
+                                $checkoutItem->quantity
+                            ) {
                                 throw ValidationException::withMessages([
                                     'stock' => "Insufficient stock for {$checkoutItem->product_name}.",
                                 ]);
@@ -1086,7 +1126,12 @@ class CheckoutController extends Controller
                     ]);
                 }
 
-                // Update payment
+                /*
+            |--------------------------------------------------------------------------
+            | Update payment
+            |--------------------------------------------------------------------------
+            */
+
                 $lockedPayment->update([
                     'order_id'           => $order->id,
                     'status'             => 'paid',
@@ -1098,18 +1143,29 @@ class CheckoutController extends Controller
                     'paid_at'            => now(),
                 ]);
 
-                // Update checkout
+                /*
+            |--------------------------------------------------------------------------
+            | Update checkout
+            |--------------------------------------------------------------------------
+            */
+
                 $lockedCheckout->update([
                     'order_id' => $order->id,
                     'status'   => 'paid',
                     'paid_at'  => now(),
                 ]);
 
-                // Mark payment link as used
+                /*
+            |--------------------------------------------------------------------------
+            | Mark payment link as used
+            |--------------------------------------------------------------------------
+            */
+
                 $lockedLink->update([
                     'status'  => 'used',
                     'used_at' => now(),
                 ]);
+
                 return $order;
             });
 
@@ -1122,6 +1178,7 @@ class CheckoutController extends Controller
             ]);
 
         } catch (ValidationException $e) {
+
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),

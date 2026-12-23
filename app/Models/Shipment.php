@@ -31,6 +31,7 @@ class Shipment extends Model
         'status',
         'current_status',
         'shipping_charge',
+        'tracking_url',
 
         // Shipment dates
         'shipped_at',

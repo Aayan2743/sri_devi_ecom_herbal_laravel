@@ -7,6 +7,7 @@ use App\Models\CouponUsage;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\OrderNumberService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class OrderController extends Controller
     /**
      * Place a customer order.
      */
-    public function store(Request $request)
+    public function store(Request $request, OrderNumberService $orderNumberService)
     {
         $validated = $request->validate([
             'selected_address_id' => 'required|integer|exists:addresses,id',
@@ -45,7 +46,8 @@ class OrderController extends Controller
             $customer,
             $address,
             $validated,
-            $appliedCoupon
+            $appliedCoupon,
+            $orderNumberService
         ) {
             $subtotal   = 0;
             $orderItems = [];
@@ -197,7 +199,7 @@ class OrderController extends Controller
             $total = max($subtotal - $discount, 0);
 
             $order = Order::create([
-                'order_number'    => 'SDH-' . strtoupper(Str::random(10)),
+                'order_number'    => 'TEMP-' . Str::uuid(),
                 'customer_id'     => $customer->id,
                 'address_id'      => $address->id,
                 'subtotal'        => $subtotal,
@@ -208,6 +210,10 @@ class OrderController extends Controller
                 'payment_method'  => $validated['payment_method'],
                 'payment_status'  => 'pending',
                 'order_status'    => 'pending',
+            ]);
+
+            $order->update([
+                'order_number' => $orderNumberService->generate('customer', $order->id),
             ]);
 
             // Validate and calculate coupon discount

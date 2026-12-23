@@ -811,7 +811,7 @@ class ShipmozoController extends Controller
         }
     }
 
-    public function printLabel(
+    public function printLabel_old(
         \App\Models\Shipment $shipment,
         \App\Services\Shipping\ShipmozoService $shipmozo
     ) {
@@ -855,6 +855,293 @@ class ShipmozoController extends Controller
                 'Content-Disposition',
                 'inline; filename="shipping-label-' . $shipment->awb_number . '.png"'
             );
+    }
+
+    public function printLabel(
+        \App\Models\Shipment $shipment,
+        \App\Services\Shipping\ShipmozoService $shipmozo
+    ) {
+        $shipment->load([
+            'shippingMethod',
+            'order.customer',
+            'order.address',
+            'order.items',
+        ]);
+
+        // Manual Shipping: generate our own printable label.
+        if ($shipment->shippingMethod?->code === 'manual') {
+
+            abort_if(
+                $shipment->status === 'cancelled',
+                404,
+                'Cancelled shipments cannot have a shipping label.'
+            );
+
+            $order = $shipment->order;
+
+            abort_unless($order && $order->address, 422, 'Delivery address not found.');
+
+            return view('admin.shipments.manual-label', compact(
+                'shipment',
+                'order'
+            ));
+        }
+
+        // Existing Shipmozo label generation.
+        abort_unless(
+            $shipment->shippingMethod?->code === 'shipmozo',
+            404,
+            'Shipping label not found.'
+        );
+
+        abort_unless(
+            ! empty($shipment->awb_number),
+            404,
+            'AWB number is not available.'
+        );
+
+        $response = $shipmozo->get(
+            'get-order-label/' . rawurlencode($shipment->awb_number) . '?type_of_label=PDF'
+        );
+
+        $labelData = $response['data'][0] ?? null;
+
+        abort_unless(
+            ($labelData['type'] ?? null) === 'BASE64',
+            502,
+            'Shipmozo did not return a Base64 label.'
+        );
+
+        $base64Label = $labelData['label'] ?? '';
+
+        if (! preg_match('/^data:image\/png;base64,(.+)$/s', $base64Label, $matches)) {
+            abort(502, 'Invalid shipping label image format.');
+        }
+
+        $image = base64_decode($matches[1], true);
+
+        abort_unless($image !== false, 502, 'Unable to decode shipping label.');
+
+        return response($image)
+            ->header('Content-Type', 'image/png')
+            ->header(
+                'Content-Disposition',
+                'inline; filename="shipping-label-' . $shipment->awb_number . '.png"'
+            );
+    }
+
+    public function storeManualShipping(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'courier_name'    => ['required', 'string', 'max:255'],
+            'shipping_charge' => ['required', 'numeric', 'min:0', 'max:999999'],
+            'tracking_number' => ['nullable', 'string', 'max:255'],
+            'awb_number'      => ['nullable', 'string', 'max:255'],
+            'tracking_url'    => ['nullable', 'url', 'max:1000'],
+            'shipped_at'      => ['nullable', 'date'],
+            'notes'           => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        try {
+            $shipment = DB::transaction(function () use (
+                $order,
+                $validated
+            ) {
+                // Lock the order to prevent duplicate manual shipments.
+                $lockedOrder = Order::whereKey($order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Only allow shipping for eligible orders.
+                if (! in_array($lockedOrder->order_status, [
+                    'pending',
+                    'confirmed',
+                    'processing',
+                    'shipping_cancelled',
+                ], true)) {
+                    throw new \RuntimeException(
+                        'This order cannot be shipped in its current status.'
+                    );
+                }
+
+                // Get the existing Manual Shipping method.
+                $shippingMethod = ShippingMethod::where('code', 'manual')
+                    ->where('type', 'manual')
+                    ->where('is_active', true)
+                    ->first();
+
+                if (! $shippingMethod) {
+                    throw new \RuntimeException(
+                        'Manual Shipping method is not active.'
+                    );
+                }
+
+                // Do not create another shipment if an active shipment exists.
+                $activeShipment = Shipment::where('order_id', $lockedOrder->id)
+                    ->whereNotIn('status', [
+                        'cancelled',
+                        'push_failed',
+                        'assign_failed',
+                    ])
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($activeShipment) {
+                    throw new \RuntimeException(
+                        'An active shipment already exists for this order. Please check the existing shipment before creating another.'
+                    );
+                }
+
+                $oldOrderStatus = $lockedOrder->order_status;
+
+                $shippedAt = ! empty($validated['shipped_at'])
+                    ? \Illuminate\Support\Carbon::parse($validated['shipped_at'])
+                    : now();
+
+                // Create the manual shipment.
+                $shipment = Shipment::create([
+                    'order_id'           => $lockedOrder->id,
+                    'shipping_method_id' => $shippingMethod->id,
+
+                    'courier_name'       => $validated['courier_name'],
+                    'shipping_charge'    => $validated['shipping_charge'],
+
+                    'tracking_number'    => $validated['tracking_number'] ?? null,
+                    'awb_number'         => $validated['awb_number'] ?? null,
+                    'tracking_url'       => $validated['tracking_url'] ?? null,
+
+                    'status'             => 'shipped',
+                    'current_status'     => 'shipped',
+                    'shipped_at'         => $shippedAt,
+
+                    'notes'              => $validated['notes'] ?? null,
+                ]);
+
+                // Update the order status.
+                $lockedOrder->update([
+                    'order_status' => 'shipped',
+                ]);
+
+                // Record shipment history.
+                $historyReason = 'Manual Shipping'
+                . ' | Courier: ' . $validated['courier_name']
+                . ' | Charge: ₹' . number_format(
+                    (float) $validated['shipping_charge'],
+                    2
+                );
+
+                if (! empty($validated['tracking_number'])) {
+                    $historyReason .= ' | Tracking: ' . $validated['tracking_number'];
+                }
+
+                if (! empty($validated['awb_number'])) {
+                    $historyReason .= ' | AWB: ' . $validated['awb_number'];
+                }
+
+                ShipmentHistory::create([
+                    'shipment_id' => $shipment->id,
+                    'action'      => 'manual_shipped',
+                    'old_value'   => $oldOrderStatus,
+                    'new_value'   => 'shipped',
+                    'reason'      => $historyReason,
+                    'changed_by'  => auth('web')->id(),
+                ]);
+
+                return $shipment;
+            });
+
+            return response()->json([
+                'success'     => true,
+                'message'     => 'Manual shipping details saved successfully.',
+                'shipment_id' => $shipment->id,
+            ]);
+
+        } catch (\RuntimeException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to save manual shipping. Please try again.',
+            ], 500);
+        }
+    }
+
+    public function cancelManualShipping(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'remarks' => ['required', 'string', 'max:1000'],
+        ]);
+
+        try {
+
+            DB::transaction(function () use ($order, $validated) {
+
+                // Lock order to prevent simultaneous cancellation.
+                Order::whereKey($order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Get latest manual shipment.
+                $shipment = Shipment::where('order_id', $order->id)
+                    ->whereHas('shippingMethod', function ($query) {
+                        $query->where('code', 'manual');
+                    })
+                    ->latest('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $shipment) {
+                    throw new \RuntimeException(
+                        'Manual shipment not found.'
+                    );
+                }
+
+                if (in_array($shipment->status, ['cancelled', 'delivered'])) {
+                    throw new \RuntimeException(
+                        'This shipment cannot be cancelled. Current status: '
+                        . $shipment->status
+                    );
+                }
+
+                $oldStatus = $shipment->status;
+
+                // Cancel shipment.
+                $shipment->update([
+                    'status'         => 'cancelled',
+                    'current_status' => 'cancelled',
+                    'notes'          => $validated['remarks'],
+                ]);
+
+                // Record shipment history.
+                ShipmentHistory::create([
+                    'shipment_id' => $shipment->id,
+                    'action'      => 'cancelled',
+                    'old_value'   => $oldStatus,
+                    'new_value'   => 'cancelled',
+                    'reason'      => $validated['remarks'],
+                    'changed_by'  => auth('web')->id(),
+                ]);
+
+                // Intentionally do not update order_status.
+            });
+
+            return redirect()
+                ->back()
+                ->with('success', 'Manual shipment cancelled successfully.');
+
+        } catch (\RuntimeException $exception) {
+
+            return redirect()
+                ->back()
+                ->withErrors([
+                    'shipment' => $exception->getMessage(),
+                ]);
+        }
     }
 
 }
